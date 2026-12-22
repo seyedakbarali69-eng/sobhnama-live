@@ -16486,22 +16486,166 @@ def main():
     if old_import not in server_text or old_handler not in server_text:
         raise RuntimeError("Expected server.py code not found; refusing unsafe patch")
     server_text=server_text.replace(old_import,new_import,1).replace(old_handler,new_handler,1)
-    # Reduce shared-IP CoinGecko throttling and identify the read-only client.
+    # Use timestamped CoinPaprika market data and Binance's public Spot ticker feed.
+    # CoinPaprika: ranking/market-cap/volume/period returns. Binance: per-symbol 24h ticker closeTime.
     collector_file = root / "collect.py"
     collector_text = collector_file.read_text(encoding="utf-8")
+    old_url_block = """CG='https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page={}&sparkline=true&price_change_percentage=24h%2C7d%2C30d'
+URL={'stats':BASE+'market/stats','book':BASE+'v3/orderbook/all','world':CG.format(1),'more':CG.format(2),'gold':'https://call2.tgju.org/ajax.json','events':'https://www.bea.gov/news/schedule/ics/online-calendar-subscription.ics','history':'https://api.tgju.org/v1/market/indicator/summary-table-data/gold_futures?lang=fa&order_dir=desc&start=0&length=100&order_col=timestamp&convert_to_ad=1&draw=1&from=&to=&search='}
+WORLD=('world','more','world3','world4','world5')
+URL.update({k:CG.format(i) for i,k in enumerate(WORLD,1)})
+URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')"""
+    new_url_block = """URL={'stats':BASE+'market/stats','book':BASE+'v3/orderbook/all','gold':'https://call2.tgju.org/ajax.json','events':'https://www.bea.gov/news/schedule/ics/online-calendar-subscription.ics','history':'https://api.tgju.org/v1/market/indicator/summary-table-data/gold_futures?lang=fa&order_dir=desc&start=0&length=100&order_col=timestamp&convert_to_ad=1&draw=1&from=&to=&search='}
+WORLD=('world','more','world3','world4','world5')
+WORLD_FEEDS=('world','binance')
+URL.update({'world':'https://api.coinpaprika.com/v1/tickers?quotes=USD','binance':'https://data-api.binance.vision/api/v3/ticker/24hr?type=FULL'})
+URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')"""
+    if old_url_block not in collector_text:
+        raise RuntimeError("Expected CoinGecko collector configuration not found; refusing unsafe patch")
+    collector_text = collector_text.replace(old_url_block,new_url_block,1)
     old_fetch = "with urlopen(Request(url,headers={'Accept':'application/json, text/calendar, */*'}),timeout=18) as f:"
-    new_fetch = "import os\n        headers={'Accept':'application/json, text/calendar, */*','User-Agent':'SobhNamaPro/2.0 (read-only market dashboard)'}\n        api_key=os.environ.get('COINGECKO_DEMO_API_KEY')\n        if api_key:\n            headers['x-cg-demo-api-key']=api_key\n        with urlopen(Request(url,headers=headers),timeout=18) as f:"
+    new_fetch = "with urlopen(Request(url,headers={'Accept':'application/json, text/calendar, */*','User-Agent':'SobhNamaPro/2.1 (read-only public market dashboard)'}),timeout=18) as f:"
     if old_fetch not in collector_text:
-        raise RuntimeError("Expected collector fetch code not found; refusing unsafe patch")
-    collector_text = collector_text.replace(old_fetch, new_fetch, 1)
-    collector_file.write_text(collector_text, encoding="utf-8")
-    # CoinGecko keyless public access is IP-rate-limited; serialize global pages more slowly.
-    old_gate = "page_gate=now+20"
-    new_gate = "page_gate=now+50"
-    if old_gate not in server_text:
-        raise RuntimeError("Expected global-page throttle not found; refusing unsafe patch")
-    server_text = server_text.replace(old_gate, new_gate, 1)
+        raise RuntimeError("Expected collector request code not found; refusing unsafe patch")
+    collector_text = collector_text.replace(old_fetch,new_fetch,1)
+    old_validate = "elif key in WORLD:assert isinstance(d,list) and d[0]['current_price']"
+    new_validate = "elif key=='world':assert isinstance(d,list) and len(d)>=100 and all(isinstance(x,dict) for x in d[:100])\n        elif key=='binance':assert isinstance(d,list) and len(d)>=500 and any(str(x.get('symbol','')).endswith('USDT') for x in d)"
+    if old_validate not in collector_text:
+        raise RuntimeError("Expected collector validation code not found; refusing unsafe patch")
+    collector_text = collector_text.replace(old_validate,new_validate,1)
+    collector_file.write_text(collector_text,encoding="utf-8")
+
+    server_file = root / "server.py"
+    server_text = server_file.read_text(encoding="utf-8")
+    server_text = server_text.replace(
+        "from collect import ROOT,BASE,URL,WORLD,fetch,previous,market_ids,TZ,RateLimit",
+        "from collect import ROOT,BASE,URL,WORLD,WORLD_FEEDS,fetch,previous,market_ids,TZ,RateLimit",1)
+    old_periods = "periods={'stats':60,'book':60,**dict.fromkeys(WORLD,120),'gold':120,'history':3600,'tether':3600,'events':21600}"
+    new_periods = "periods={'stats':60,'book':60,'world':600,'binance':120,'gold':120,'history':3600,'tether':3600,'events':21600}"
+    if old_periods not in server_text: raise RuntimeError("Expected refresh schedule not found")
+    server_text=server_text.replace(old_periods,new_periods,1)
+    old_page = """def next_page(due,waiting,now,gate):
+    if now<gate or any(k in waiting for k in WORLD):return None
+    return min((k for k in WORLD if due[k]<=now and not pauses.remaining(k)),key=due.get,default=None)"""
+    new_page = """def next_page(due,waiting,now,gate):
+    if now<gate or any(k in waiting for k in WORLD_FEEDS):return None
+    return min((k for k in WORLD_FEEDS if due[k]<=now and not pauses.remaining(k)),key=due.get,default=None)"""
+    if old_page not in server_text: raise RuntimeError("Expected world-page scheduler not found")
+    server_text=server_text.replace(old_page,new_page,1)
+    old_world_validation = """    elif key in WORLD:
+        require(len({x['id'] for x in d})==len(d))
+        require(len(d)>=90 and (key!='world' or any(x['id']=='bitcoin' for x in d)))
+        def times(rows):
+            return {x['id']:datetime.fromisoformat(x['last_updated'].replace('Z','+00:00')).timestamp()*1000 for x in rows if x.get('last_updated')}
+        ts=times(d);prior=times(old or [])
+        require(ts and max(ts.values())<=at+60000 and all(ts.get(k,0)>=t for k,t in prior.items() if k in {x['id'] for x in d}))
+        for x in d:
+            require(isinstance(x['symbol'],str) and x['name'] and (b.number(x['current_price']) or 0)>0 and isinstance(x['current_price'],(float,int)))
+            for v in (x.get('sparkline_in_7d') or {}).get('price',[]):require(isinstance(v,(int,float)))
+    elif key=='stats':"""
+    new_world_validation = """    elif key=='world':
+        require(isinstance(d,list) and len(d)>=100)
+        ids=[x.get('id') for x in d if isinstance(x,dict)]
+        require(len(ids)==len(d) and len(set(ids))==len(ids))
+        valid=0
+        for x in d[:500]:
+            q=(x.get('quotes') or {}).get('USD') or {}
+            try:stamp=datetime.fromisoformat(str(x.get('last_updated','')).replace('Z','+00:00')).timestamp()*1000
+            except (TypeError,ValueError,OverflowError):continue
+            if not isinstance(x.get('symbol'),str) or not x.get('name') or (b.number(q.get('price')) or 0)<=0:continue
+            if not (0<stamp<=at+60000):continue
+            valid+=1
+        require(valid>=90 and any(x.get('id')=='btc-bitcoin' for x in d[:500]))
+    elif key=='binance':
+        require(isinstance(d,list) and len(d)>=500)
+        symbols=set();valid=0
+        for x in d:
+            symbol=x.get('symbol')
+            if not isinstance(symbol,str) or not symbol.endswith('USDT'):continue
+            stamp=b.number(x.get('closeTime'));price=b.number(x.get('lastPrice'))
+            if stamp is None or not (0<stamp<=at+60000) or price is None or price<=0:continue
+            require(symbol not in symbols);symbols.add(symbol);valid+=1
+        require(valid>=100)
+    elif key=='stats':"""
+    if old_world_validation not in server_text: raise RuntimeError("Expected global-feed validator not found")
+    server_text=server_text.replace(old_world_validation,new_world_validation,1)
+    old_publish = "    data=b.dataset();data['state']=state.copy();data['retryAt']=pauses.active()\n"
+    new_publish = """    data=b.dataset()
+    statuses=state.copy();retry=pauses.active()
+    for page in WORLD:
+        statuses[page]=state.get('world','pending')
+        if 'world' in retry:retry[page]=retry['world']
+    data['state']=statuses;data['retryAt']=retry
+"""
+    if old_publish not in server_text: raise RuntimeError("Expected publisher code not found")
+    server_text=server_text.replace(old_publish,new_publish,1)
+    old_due = "due={k:start+(4*WORLD.index(k) if k in WORLD else {'history':21,'tether':29}.get(k,0)) for k in URL};waiting={};next_trade=0;rotation=Rotation()"
+    new_due = "due={k:start+(WORLD_FEEDS.index(k)*10 if k in WORLD_FEEDS else {'history':21,'tether':29}.get(k,0)) for k in URL};waiting={};next_trade=0;rotation=Rotation()"
+    if old_due not in server_text: raise RuntimeError("Expected global-feed initial schedule not found")
+    server_text=server_text.replace(old_due,new_due,1)
+    old_skip = "if k not in WORLD and now>=due[k]"
+    if old_skip not in server_text: raise RuntimeError("Expected non-world scheduler guard not found")
+    server_text=server_text.replace(old_skip,"if k not in WORLD_FEEDS and now>=due[k]",1)
     server_file.write_text(server_text,encoding="utf-8")
+
+    build_file = root / "build.py"
+    build_text = build_file.read_text(encoding="utf-8")
+    old_src = "    src={k:dict(at=v['at'],url=v['url']) if v else dict(at=None,url=URL[k]) for k,v in feeds.items()}\n"
+    new_src = old_src + "    for page in WORLD:\n        if page!='world':src[page]=dict(src['world'])\n"
+    if old_src not in build_text: raise RuntimeError("Expected source metadata mapping not found")
+    build_text=build_text.replace(old_src,new_src,1)
+    old_world_build = """    world=[];seen=set()
+    for group in WORLD:
+        if not feeds[group]:continue
+        for a in feeds[group]['d']:
+            if a['id'] in seen or not a.get('current_price'):continue
+            seen.add(a['id']);t=int(datetime.fromisoformat(a['last_updated'].replace('Z','+00:00')).timestamp()*1000) if a.get('last_updated') else None
+            world.append(dict(id=a['id'],s=a['symbol'].upper(),name=a['name'],group=group,rank=a.get('market_cap_rank'),p=a['current_price'],cap=a.get('market_cap'),vol=a.get('total_volume'),lo=a.get('low_24h'),hi=a.get('high_24h'),d=a.get('price_change_percentage_24h_in_currency'),week=a.get('price_change_percentage_7d_in_currency'),month=a.get('price_change_percentage_30d_in_currency'),at=t,spark=[round(v,12) for v in (a.get('sparkline_in_7d') or {}).get('price',[]) if number(v) and v>0]))"""
+    new_world_build = """    paprika=payload('world',[]);binance=payload('binance',[])
+    binance_by_base={};symbol_counts={}
+    for a in paprika:
+        sym=str(a.get('symbol','')).upper();symbol_counts[sym]=symbol_counts.get(sym,0)+1
+    for ticker in binance:
+        pair=str(ticker.get('symbol','')).upper()
+        if not pair.endswith('USDT') or len(pair)<=4:continue
+        base_symbol=pair[:-4]
+        if symbol_counts.get(base_symbol,0)!=1:continue
+        stamp=number(ticker.get('closeTime'));price=number(ticker.get('lastPrice'))
+        if not stamp or not price or price<=0:continue
+        old_ticker=binance_by_base.get(base_symbol)
+        if old_ticker is None or stamp>number(old_ticker.get('closeTime')):binance_by_base[base_symbol]=ticker
+    world=[];seen=set()
+    for index,a in enumerate(paprika[:500]):
+        coin_id=a.get('id');symbol=str(a.get('symbol','')).upper();quote=(a.get('quotes') or {}).get('USD') or {}
+        if not coin_id or coin_id in seen or not symbol or not a.get('name'):continue
+        stats_at=int(datetime.fromisoformat(str(a['last_updated']).replace('Z','+00:00')).timestamp()*1000) if a.get('last_updated') else None
+        if not stats_at:continue
+        seen.add(coin_id);ticker=binance_by_base.get(symbol)
+        binance_at=int(number(ticker.get('closeTime'))) if ticker else None
+        price=number(ticker.get('lastPrice')) if ticker else number(quote.get('price'))
+        if not price or price<=0:continue
+        price_at=binance_at or stats_at
+        world.append(dict(id={'btc-bitcoin':'bitcoin','eth-ethereum':'ethereum','usdt-tether':'tether'}.get(coin_id,coin_id),providerId=coin_id,s=symbol,name=a['name'],group=WORLD[min(index//100,len(WORLD)-1)],rank=a.get('rank'),p=price,cap=number(quote.get('market_cap')),vol=number(quote.get('volume_24h')),lo=number(ticker.get('lowPrice')) if ticker else None,hi=number(ticker.get('highPrice')) if ticker else None,d=number(ticker.get('priceChangePercent')) if ticker else number(quote.get('percent_change_24h')),week=number(quote.get('percent_change_7d')),month=number(quote.get('percent_change_30d')),at=price_at,statsAt=stats_at,priceSource='Binance Spot' if ticker else 'CoinPaprika',spark=[]))"""
+    if old_world_build not in build_text: raise RuntimeError("Expected CoinGecko world dataset builder not found")
+    build_text=build_text.replace(old_world_build,new_world_build,1)
+    build_file.write_text(build_text,encoding="utf-8")
+
+    # Update the bundled interface when its known labels are present; backend data remains valid if a label differs.
+    html_file = root / "SobhNama-Pro-v2.html"
+    if not html_file.exists(): html_file = root / "SobhNama-011.html"
+    if html_file.exists():
+        html_text=html_file.read_text(encoding="utf-8")
+        html_text=html_text.replace("جست‌وجو در پنج صفحهٔ نخست CoinGecko بر اساس نماد، نام انگلیسی یا شناسه. صفحه‌ها هم‌زمان دریافت نمی‌شوند؛ رتبه‌ها ممکن است جابه‌جا شوند. هر شناسه فقط یک‌بار نمایش داده می‌شود.",
+            "فهرست ۵۰۰ دارایی برتر CoinPaprika بر اساس رتبهٔ ارزش بازار. قیمت جفت‌های دارای بازار USDT از Binance Spot با زمان منبع خود نمایش داده می‌شود؛ در نمایش دلاری، USDT تقریباً معادل USD فرض می‌شود.")
+        html_text=html_text.replace("link('https://www.coingecko.com/','CoinGecko')","link('https://coinpaprika.com/','CoinPaprika')")
+        html_text=html_text.replace("const names={...Object.fromEntries(Object.entries(worldPages).map(([k,v])=>[k,'جهانی · '+v])),stats:",
+            "const names={...Object.fromEntries(Object.entries(worldPages).map(([k,v])=>[k,'جهانی · '+v])),binance:'قیمت‌های لحظه‌ای Binance Spot',stats:")
+        html_text=html_text.replace("بازده هفتگی در این نسخه از منبع جایگزین دریافت نمی‌شود","بازده هفتگی از CoinPaprika")
+        html_file.write_text(html_text,encoding="utf-8")
+    sw_file = root / "sw.js"
+    if sw_file.exists():
+        sw_text=sw_file.read_text(encoding="utf-8").replace("sobhnama-shell-11","sobhnama-shell-12")
+        sw_file.write_text(sw_text,encoding="utf-8")
     os.chdir(root)
     sys.path.insert(0, str(root))
     runpy.run_path(str(root / "server.py"), run_name="__main__")
