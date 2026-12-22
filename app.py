@@ -16454,6 +16454,39 @@ def main():
             if root.resolve() not in target.parents and target != root.resolve():
                 raise RuntimeError("Unsafe application archive path")
         bundle.extractall(root)
+    # Normalize request paths so query strings do not trigger false 404s.
+    server_file = root / "server.py"
+    server_text = server_file.read_text(encoding="utf-8")
+    old_import = "import json,time,threading,gzip,traceback,webbrowser,sys,os"
+    new_import = old_import + "\nfrom urllib.parse import urlsplit"
+    old_handler = """class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path in ASSETS:
+            name='SobhNama-011.html' if self.path=='/' else self.path[1:]
+            body=(ROOT/name).read_bytes();mime=ASSETS[self.path]
+        elif self.path=='/data':body=cache;mime='application/json'
+        else:return self.send_error(404)
+        self.send_response(200);self.send_header('Content-Type',mime);self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','no-store')
+        if self.path=='/data':self.send_header('Content-Encoding','gzip')
+        self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+    def log_message(self,*args):pass"""
+    new_handler = """class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        path=urlsplit(self.path).path
+        print('request', self.command, path, flush=True)
+        if path in ASSETS:
+            name='SobhNama-011.html' if path=='/' else path[1:]
+            body=(ROOT/name).read_bytes();mime=ASSETS[path]
+        elif path=='/data':body=cache;mime='application/json'
+        else:return self.send_error(404)
+        self.send_response(200);self.send_header('Content-Type',mime);self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','no-store')
+        if path=='/data':self.send_header('Content-Encoding','gzip')
+        self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+    def log_message(self,*args):pass"""
+    if old_import not in server_text or old_handler not in server_text:
+        raise RuntimeError("Expected server.py code not found; refusing unsafe patch")
+    server_text=server_text.replace(old_import,new_import,1).replace(old_handler,new_handler,1)
+    server_file.write_text(server_text,encoding="utf-8")
     os.chdir(root)
     sys.path.insert(0, str(root))
     runpy.run_path(str(root / "server.py"), run_name="__main__")
