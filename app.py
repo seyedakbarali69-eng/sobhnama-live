@@ -16489,6 +16489,10 @@ def main():
     if old_import not in server_text or old_handler not in server_text:
         raise RuntimeError("Expected server.py code not found; refusing unsafe patch")
     server_text=server_text.replace(old_import,new_import,1).replace(old_handler,new_handler,1)
+    if new_handler not in server_text:
+        raise RuntimeError('Root handler patch verification failed')
+    server_file.write_text(server_text,encoding='utf-8')
+    print('SOBHNAMA_ROOT_HANDLER_PATCHED', flush=True)
     # Use timestamped CoinPaprika market data and Binance's public Spot ticker feed.
     # CoinPaprika: ranking/market-cap/volume/period returns. Binance: per-symbol 24h ticker closeTime.
     collector_file = root / "collect.py"
