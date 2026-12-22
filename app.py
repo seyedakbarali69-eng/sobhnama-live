@@ -16655,6 +16655,8 @@ URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')"""
         sw_file.write_text(sw_text,encoding="utf-8")
     os.chdir(root)
     sys.path.insert(0, str(root))
+    bind_lines=[line.strip() for line in server_text.splitlines() if any(term in line for term in ('HTTPServer','server_address','serve_forever','PORT','127.0.0.1','0.0.0.0'))]
+    print('SOBHNAMA_SERVER_BIND '+repr(bind_lines), flush=True)
     runpy.run_path(str(root / "server.py"), run_name="__main__")
 
 if __name__ == "__main__":
