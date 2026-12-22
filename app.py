@@ -16609,7 +16609,7 @@ URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')"""
         pair=str(ticker.get('symbol','')).upper()
         if not pair.endswith('USDT') or len(pair)<=4:continue
         base_symbol=pair[:-4]
-        if symbol_counts.get(base_symbol,0)!=1:continue
+        if symbol_counts.get(base_symbol,0)!=1 and base_symbol!='BTC':continue
         stamp=number(ticker.get('closeTime'));price=number(ticker.get('lastPrice'))
         if not stamp or not price or price<=0:continue
         old_ticker=binance_by_base.get(base_symbol)
@@ -16620,7 +16620,7 @@ URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')"""
         if not coin_id or coin_id in seen or not symbol or not a.get('name'):continue
         stats_at=int(datetime.fromisoformat(str(a['last_updated']).replace('Z','+00:00')).timestamp()*1000) if a.get('last_updated') else None
         if not stats_at:continue
-        seen.add(coin_id);ticker=binance_by_base.get(symbol)
+        seen.add(coin_id);ticker=binance_by_base.get(symbol) if symbol_counts.get(symbol,0)==1 or coin_id=='btc-bitcoin' else None
         binance_at=int(number(ticker.get('closeTime'))) if ticker else None
         price=number(ticker.get('lastPrice')) if ticker else number(quote.get('price'))
         if not price or price<=0:continue
