@@ -16486,6 +16486,21 @@ def main():
     if old_import not in server_text or old_handler not in server_text:
         raise RuntimeError("Expected server.py code not found; refusing unsafe patch")
     server_text=server_text.replace(old_import,new_import,1).replace(old_handler,new_handler,1)
+    # Reduce shared-IP CoinGecko throttling and identify the read-only client.
+    collector_file = root / "collect.py"
+    collector_text = collector_file.read_text(encoding="utf-8")
+    old_fetch = "with urlopen(Request(url,headers={'Accept':'application/json, text/calendar, */*'}),timeout=18) as f:"
+    new_fetch = "headers={'Accept':'application/json, text/calendar, */*','User-Agent':'SobhNamaPro/2.0 (read-only market dashboard)'}\\n        with urlopen(Request(url,headers=headers),timeout=18) as f:"
+    if old_fetch not in collector_text:
+        raise RuntimeError("Expected collector fetch code not found; refusing unsafe patch")
+    collector_text = collector_text.replace(old_fetch, new_fetch, 1)
+    collector_file.write_text(collector_text, encoding="utf-8")
+    # CoinGecko keyless public access is IP-rate-limited; serialize global pages more slowly.
+    old_gate = "page_gate=now+20"
+    new_gate = "page_gate=now+50"
+    if old_gate not in server_text:
+        raise RuntimeError("Expected global-page throttle not found; refusing unsafe patch")
+    server_text = server_text.replace(old_gate, new_gate, 1)
     server_file.write_text(server_text,encoding="utf-8")
     os.chdir(root)
     sys.path.insert(0, str(root))
