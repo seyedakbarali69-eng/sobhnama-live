@@ -16454,6 +16454,11 @@ def main():
             if root.resolve() not in target.parents and target != root.resolve():
                 raise RuntimeError("Unsafe application archive path")
         bundle.extractall(root)
+    # Match the HTML filename expected by server.py.
+    source_html = root / "SobhNama-011.html"
+    target_html = root / "SobhNama-Pro-v2.html"
+    if source_html.is_file() and not target_html.exists():
+        source_html.replace(target_html)
     os.chdir(root)
     sys.path.insert(0, str(root))
     runpy.run_path(str(root / "server.py"), run_name="__main__")
