@@ -16474,8 +16474,11 @@ def main():
     def do_GET(self):
         path=urlsplit(self.path).path
         print('request', self.command, path, flush=True)
-        if path in ASSETS:
-            name='SobhNama-011.html' if path=='/' else path[1:]
+        if path=='/':
+            name='SobhNama-Pro-v2.html' if (ROOT/'SobhNama-Pro-v2.html').is_file() else 'SobhNama-011.html'
+            body=(ROOT/name).read_bytes();mime='text/html; charset=utf-8'
+        elif path in ASSETS:
+            name=path[1:]
             body=(ROOT/name).read_bytes();mime=ASSETS[path]
         elif path=='/data':body=cache;mime='application/json'
         else:return self.send_error(404)
