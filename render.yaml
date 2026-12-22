@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: sobhnama-live
+    runtime: python
+    plan: free
+    buildCommand: python extract_bundle.py && python -m compileall -q .
+    startCommand: python server.py --no-browser
+    healthCheckPath: /
+    autoDeploy: true
