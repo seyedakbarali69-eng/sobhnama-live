@@ -16490,7 +16490,7 @@ def main():
     collector_file = root / "collect.py"
     collector_text = collector_file.read_text(encoding="utf-8")
     old_fetch = "with urlopen(Request(url,headers={'Accept':'application/json, text/calendar, */*'}),timeout=18) as f:"
-    new_fetch = "headers={'Accept':'application/json, text/calendar, */*','User-Agent':'SobhNamaPro/2.0 (read-only market dashboard)'}\\n        with urlopen(Request(url,headers=headers),timeout=18) as f:"
+    new_fetch = "headers={'Accept':'application/json, text/calendar, */*','User-Agent':'SobhNamaPro/2.0 (read-only market dashboard)'}\n        with urlopen(Request(url,headers=headers),timeout=18) as f:"
     if old_fetch not in collector_text:
         raise RuntimeError("Expected collector fetch code not found; refusing unsafe patch")
     collector_text = collector_text.replace(old_fetch, new_fetch, 1)
