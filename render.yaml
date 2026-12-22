@@ -3,7 +3,7 @@ services:
     name: sobhnama-live
     runtime: python
     plan: free
-    buildCommand: python -m compileall -q .
-    startCommand: python server.py --no-browser
+    buildCommand: python -m py_compile app.py
+    startCommand: python app.py
     healthCheckPath: /
     autoDeploy: true
