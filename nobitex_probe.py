@@ -47,25 +47,27 @@ def inspect_bundle():
                     print("SOBHNAMA_SOURCE " + json.dumps({"file": filename, "start_line": lo, "end_line": min(hi, len(lines)), "text": "\\n".join(f"{i+1}: {lines[i]}" for i in range(lo-1, min(hi, len(lines))))}, ensure_ascii=False), flush=True)
             # The live bundle contains a prebuilt HTML page rather than loose UI JS files.
             html = bundle.read("SobhNama-011.html").decode("utf-8", "replace")
-            terms = ("errors", "reject", "نامزد", "فرصت", "خرید", "فروش", "زیرنظر", "امتیاز", "signal", "candidate", "watch")
-            snippets = []
+            needles = (
+                "function pass", "const pass", "let pass", "var pass",
+                "function listRows", "function showM", "function applyData",
+                "eligible=M.filter", "watch=eligible.filter", "watch.map",
+                "watch.length", "نامزد", "زیرنظر", "شواهد ناکافی"
+            )
+            audit = []
             seen = set()
-            for term in terms:
-                pos = 0
-                while len(snippets) < 100:
-                    pos = html.find(term, pos)
-                    if pos < 0: break
-                    lo, hi = max(0, pos-350), min(len(html), pos+650)
-                    key = (lo, hi)
-                    if key not in seen:
-                        seen.add(key); snippets.append({"term": term, "offset": pos, "context": html[lo:hi]})
-                    pos += len(term)
-            tail_hits = []
-            for term in terms + ("score", "status", "errors", "reject", "candidateState", "signalState"):
+            for term in needles:
                 pos = html.rfind(term)
                 if pos >= 0:
-                    tail_hits.append({"term": term, "offset": pos, "context": html[max(0,pos-500):min(len(html),pos+1200)]})
-            print("SOBHNAMA_HTML_AUDIT " + json.dumps({"file": "SobhNama-011.html", "chars": len(html), "snippets": snippets[:12], "last_occurrences": tail_hits}, ensure_ascii=False), flush=True)
+                    lo, hi = max(0, pos-900), min(len(html), pos+2400)
+                    key = (lo, hi)
+                    if key not in seen:
+                        seen.add(key)
+                        audit.append({"term": term, "offset": pos, "context": html[lo:hi]})
+            print("SOBHNAMA_UI_RULE_AUDIT " + json.dumps({
+                "file": "SobhNama-011.html",
+                "chars": len(html),
+                "matches": audit
+            }, ensure_ascii=False), flush=True)
             # Inspect optional loose UI files if present.
             for filename in ("ui.js", "tools.js", "sync.js"):
                 try:
