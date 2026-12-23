@@ -27,41 +27,26 @@ def utc_now():
     return datetime.now(timezone.utc).isoformat()
 
 def inspect_bundle():
-    """Decode the ZIP as data only; never import or execute bundled application code."""
-    report = {"bundle_inspection": "read_only", "source_url": GITHUB_RAW, "files": {}}
+    """Decode selected source files as text only; never import or execute bundled code."""
     try:
         req = Request(GITHUB_RAW, headers={"User-Agent": "SobhNamaPro-Audit/1.0"})
         with urlopen(req, timeout=25) as response:
             source = response.read(5_000_000).decode("utf-8")
         tree = ast.parse(source)
-        payload_node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_PAYLOAD" for t in n.targets))
-        payload = ast.literal_eval(payload_node.value)
-        archive = zlib.decompress(base64.b85decode(payload.encode("ascii")))
+        node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_PAYLOAD" for t in n.targets))
+        archive = zlib.decompress(base64.b85decode(ast.literal_eval(node.value).encode("ascii")))
         with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
-            wanted = ("collect.py", "server.py", "build.py")
-            for filename in wanted:
-                try:
-                    text = bundle.read(filename).decode("utf-8")
-                except KeyError:
-                    continue
-                lines = text.splitlines()
-                needles = ("USDTIRT", "orderbook", "bestBuy", "bestSell", "lastUpdate", "c/", "t/", "closeTime", "lastPrice", "ticker")
-                hits = []
-                for i, line in enumerate(lines):
-                    if any(term.lower() in line.lower() for term in needles):
-                        lo, hi = max(0, i-2), min(len(lines), i+3)
-                        block = {"start_line": lo+1, "end_line": hi, "text": "\n".join(lines[lo:hi])}
-                        if not hits or block["start_line"] > hits[-1]["end_line"]:
-                            hits.append(block)
-                        else:
-                            hits[-1]["end_line"] = block["end_line"]
-                            hits[-1]["text"] += "\n" + "\n".join(lines[max(lo, hits[-1]["end_line"]-lo):hi])
-                report["files"][filename] = {"line_count": len(lines), "matches": hits[:35]}
-        report["status"] = "ok"
+            for filename, ranges in {
+                "collect.py": [(1, 82)],
+                "server.py": [(1, 82), (145, 196)],
+                "build.py": [(45, 80), (108, 126)],
+            }.items():
+                lines = bundle.read(filename).decode("utf-8").splitlines()
+                for lo, hi in ranges:
+                    print("SOBHNAMA_SOURCE " + json.dumps({"file": filename, "start_line": lo, "end_line": min(hi, len(lines)), "text": "\\n".join(f"{i+1}: {lines[i]}" for i in range(lo-1, min(hi, len(lines))))}, ensure_ascii=False), flush=True)
+        print("SOBHNAMA_BUNDLE_INSPECTION " + json.dumps({"status": "ok", "mode": "read_only"}, ensure_ascii=False), flush=True)
     except Exception as exc:
-        report["status"] = "error"
-        report["error"] = f"{type(exc).__name__}: {exc}"[:500]
-    print("SOBHNAMA_BUNDLE_INSPECTION " + json.dumps(report, ensure_ascii=False), flush=True)
+        print("SOBHNAMA_BUNDLE_INSPECTION " + json.dumps({"status": "error", "error": f"{type(exc).__name__}: {exc}"[:500]}, ensure_ascii=False), flush=True)
 
 def summarize(name, status, headers, body, request_at, received_at, error=None):
     item = {"name": name, "request_at_utc": request_at, "received_at_utc": received_at,
