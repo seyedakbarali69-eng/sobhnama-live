@@ -128,10 +128,18 @@ def summarize(name, status, headers, body, request_at, received_at, error=None):
                 item["bestSell"] = market.get("bestSell")
                 item["latest"] = market.get("latest")
                 item["volumeDst"] = market.get("volumeDst")
-            elif name == "trades_usdtirt":
+            elif name == "trades_usdtirt" or name.startswith("trades_"):
                 trades = data.get("trades") or []
                 item["trades_count"] = len(trades)
-                item["latest_trade"] = trades[0] if trades else None
+                item["latest_trade_time"] = (trades[0].get("time") if trades and isinstance(trades[0], dict) else None)
+                item["trade_keys"] = sorted(trades[0].keys()) if trades and isinstance(trades[0], dict) else []
+            elif name.startswith("candles_"):
+                item["udf_status"] = data.get("s")
+                item["close_count"] = len(data.get("c") or [])
+                item["time_count"] = len(data.get("t") or [])
+                item["volume_count"] = len(data.get("v") or [])
+                item["last_candle_time"] = (data.get("t") or [None])[-1]
+                item["udf_error"] = data.get("errmsg") or data.get("error")
     except (ValueError, TypeError):
         pass
     return item
@@ -211,7 +219,14 @@ def probe_app_data():
 
 def probe():
     results = []
-    for name, url in TARGETS:
+    now = int(time.time())
+    sample_symbols = ("BTCIRT", "ETHIRT", "LTCIRT", "BTCUSDT", "ETHUSDT", "LTCUSDT")
+    targets = list(TARGETS)
+    for symbol in sample_symbols:
+        targets.append((f"trades_{symbol}", BASE + "/v2/trades/" + symbol))
+        targets.append((f"candles_{symbol}", BASE +
+            f"/market/udf/history?symbol={symbol}&resolution=D&from={now - 112 * 86400}&to={now}"))
+    for name, url in targets:
         request_at = utc_now()
         status, response_headers, body, error = None, {}, "", None
         try:
