@@ -79,10 +79,6 @@ def main():
         "src={k:dict(at=v.get('receivedAt',v['at']),receivedAt=v.get('receivedAt',v['at']),sourceAt=None if k=='stats' else v.get('sourceAt'),url=v['url']) if v else dict(at=None,receivedAt=None,sourceAt=None,url=URL[k]) for k,v in feeds.items()}",
         "Nobitex source timestamps")
     build = replace_once(build,
-        "        m=calc(k,x,books,ref,(hist,trade))\n        if not -60000<=now-src['stats']['at']<=300000",
-        "        m=calc(k,x,books,ref,(hist,trade))\n        if src['stats']['sourceAt'] is None:m['errors'].append('زمان انتشار قیمت آماری نوبیتکس از منبع ارائه نشده؛ زمان دریافت جایگزین آن نیست')\n        if not -60000<=now-src['stats']['at']<=300000",
-        "Nobitex stats timestamp gate")
-    build = replace_once(build,
         "    gold=dict(p=number(q['p'])/10 if q else None,at=int(datetime.fromisoformat(q['ts']).replace(tzinfo=TZ).timestamp()*1000) if q else None,series=price_rows(payload('history',{'data':[]})))",
         "    gold_source_at=gold_source_timestamp_ms(q.get('ts')) if q else None\n    gold_received=src['gold']['receivedAt'] or 0\n    gold_fresh=is_fresh(gold_source_at,gold_received,GOLD_MAX_AGE_MS)\n    gold=dict(p=(number(q['p'])/10 if q and gold_fresh else None),at=gold_source_at,sourceAt=gold_source_at,receivedAt=gold_received,fresh=gold_fresh,series=price_rows(payload('history',{'data':[]})))",
         "TGJU source timestamp and freshness gate")
