@@ -374,3 +374,27 @@ The follow-up probe deploy `dep-dcm4fs6gekts738clpf0` reached `live` at `2026-12
 
 ### Conclusion
 The probe transport and gzip/JSON handling now work and the app's source-age metadata is visible. However, market coverage quality remains poor (492/503 with data errors), gold data is around 49 hours old, direct orderbook/trades endpoints remain blocked with 403, and book ask size is small in the reported quantity units. Do not issue trading signals from this snapshot. No production changes or live orders were made.
+
+
+## Fourth probe: categorized market-data errors (2026-12-23 22:17:35–22:17:47 UTC)
+
+Deploy `dep-dcm4gsbtqb8s73eg1okg` reached `live` at `22:17:50.936Z`. The new endpoint returned the application audit summary with categorized error/reject reasons.
+
+### Application payload
+- `/data` request `22:17:42.209331Z`, received `22:17:42.291667Z`; HTTP 200, gzip JSON; 203,959 compressed bytes and 668,686 decompressed bytes; JSON valid.
+- Payload generated `22:17:35.699Z`; response received about 6.59 seconds later.
+- 500 world entries; 503 market rows; 490 rows with data errors; 474 rows with analytical rejects. These groups can overlap.
+- Top error reasons by affected market rows: `معامله زمان‌دار نداریم` 490; `کندل دریافت نشد` 445; `گردش نامشخص یا صفر` 19; `دفتر دوطرفه معتبر نیست` 11; `قیمت معتبر نیست` 7.
+- Top analytical reject labels: spread 403; turnover 388; depth 380; trend 36; relative volume 24. These are rejection categories, not data-fetch errors; categories may overlap.
+- Samples include BTC, LTC, USDT, XRP and BCH with missing timestamped-trade evidence; several also show missing candles. This suggests a broad upstream data-availability/field-validation issue, but the exact cause (endpoint access, parser/schema, symbol mapping, or timestamp validation) is not yet isolated.
+- Source timestamps: stats `22:17:15.838Z`; book `22:17:31.290Z`; gold `22:17:10.969Z`; world `22:14:41.266Z`; Binance `22:17:20.544Z`; events `22:04:40.065Z`; history `22:04:59.894Z`; tether `22:05:07.171Z`.
+- `gold_at=2026-12-21T20:30:00Z`, still about 49 hours old. The gold source metadata `gold.at` was refreshed recently but the underlying gold quote timestamp `gold_at` remained old; distinguish fetch time from quote time.
+
+### Nobitex endpoint sample
+- Direct orderbook `/v3/orderbook/USDTIRT`: HTTP 403, HTML. Direct trades `/v2/trades/USDTIRT`: HTTP 403, HTML.
+- Aggregate `/v3/orderbook/all`: HTTP 200, JSON; USDTIRT present, 24 bids/asks. `lastUpdate=22:17:43.961Z`; response received `22:17:45.322Z`, about 1.36 seconds later. Best bid 2,913,000 Rial (444.47 units); best ask 2,914,270 Rial (1.33 units).
+- Stats endpoint HTTP 200, valid JSON; bestBuy 2,913,000, bestSell 2,914,270 and latest 2,913,000 Rial, matching the aggregate book.
+- Indicative top spread remains about 0.0436%; not a measure of depth-adjusted execution cost.
+
+### Interpretation and next diagnostic
+The dominant blocker is now clearer: nearly all market rows lack accepted timestamped-trade evidence, and most also lack accepted candle data. Do not relax filters to hide these errors. Next inspect the exact data-collection code path and source responses for trades/candles, separately classify HTTP failures vs empty payloads vs parser/symbol/timestamp rejection, then test a small representative set of symbols. No signal is justified from this payload. No production change or live order.
