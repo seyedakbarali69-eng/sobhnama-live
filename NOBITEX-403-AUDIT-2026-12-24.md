@@ -332,3 +332,20 @@ The earlier external HTTP 503 plus `ConnectionResetError` did not establish that
 The new probe also reconfirmed the distinction between the all-market order book (working in this sample) and the direct USDTIRT book/trades routes (403). The all-book sample is one additional point, not a sustained uptime test. The 497 data-error count means the payload must not be treated as a clean 503-market dataset or used to authorize signals.
 
 No production code or settings were changed, no orders were placed, and no trading signal was generated.
+
+
+## Repeat probe after redeploy (2026-12-23 22:13:50–22:13:54 UTC)
+
+A fresh manual redeploy of the read-only probe service reached Render status `live` (deploy `dep-dcm4f22jnfac73ec33hg`, commit `f0fae145e267ab10cc50ea6f63e36e4e7ac23dbe`). The probe root endpoint was fetched at 22:14 UTC and returned the new run summary.
+
+- Probe generated: `2026-12-23T22:13:54.672285Z`.
+- Direct `/v3/orderbook/USDTIRT`: HTTP 403, HTML; request `22:13:50.281273Z`, response `22:13:50.777733Z`.
+- `/v3/orderbook/all`: HTTP 200, JSON valid; request `22:13:51.277877Z`, response `22:13:52.825003Z`. USDTIRT present; 24 bids and 24 asks. Its `lastUpdate=1798064030961` = `22:13:50.961Z`, approximately 1.86 seconds before response receipt. Best bid `2,913,000` Rial, quantity `444.47`; best ask `2,913,920` Rial, quantity `1.33`.
+- `/market/stats?srcCurrency=usdt&dstCurrency=rls`: HTTP 200, valid JSON; request `22:13:53.332884Z`, response `22:13:53.497962Z`. bestBuy `2,913,000`, bestSell `2,913,920`, latest `2,913,000` Rial; the best levels again matched the all-book snapshot.
+- Indicative top-of-book spread from those matched levels: `(2,913,920 - 2,913,000) / ((2,913,920 + 2,913,000)/2) * 100 ≈ 0.0316%`. This is a displayed top-level spread, not execution slippage or a guarantee of fill.
+- Direct `/v2/trades/USDTIRT`: HTTP 403, HTML; request `22:13:53.998104Z`, response `22:13:54.172156Z`.
+
+### Limits and interpretation
+This is another short point-in-time sample, not continuous monitoring or a 24–72 hour stability result. Although the aggregate book contains 24 levels per side, the best ask quantity was only 1.33 in the API's quantity field; depth adequacy must be evaluated at the intended trade size and with verified units. The direct trades route remains unavailable, so an independent latest-trade timestamp is not verified by this probe. The app-data audit line was not emitted in the visible Render application logs for this redeploy; therefore no new market-payload freshness/error-count result is claimed from this run. The probe service's HTTP root summary confirms only the Nobitex direct endpoint results above.
+
+No production change, live order, or trading signal was made.
