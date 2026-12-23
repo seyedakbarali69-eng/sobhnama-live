@@ -5,7 +5,7 @@ services:
     plan: free
     region: ohio
     rootDir: trial-app
-    buildCommand: python prepare.py && python -m py_compile runtime/quality.py runtime/collect.py runtime/build.py runtime/server.py && python -m unittest discover -s runtime/tests -v
+    buildCommand: python prepare.py && cd runtime && python -m py_compile quality.py collect.py build.py server.py && python -m unittest discover -s tests -v
     startCommand: cd runtime && python server.py --no-browser
     healthCheckPath: /
     autoDeploy: false
