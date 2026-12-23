@@ -136,7 +136,78 @@ def gold_source_timestamp_ms(value: Any) -> int | None:
         "USDTIRT regression test insertion",
     )
     server_tests_path.write_text(server_tests, encoding="utf-8")
-    print("Applied hash-verified audit patch: Nobitex timestamp gate, TGJU timestamp parsing/freshness, and 3 regression tests.", flush=True)
+    collect_path = RUNTIME / "collect.py"
+    collector = collect_path.read_text(encoding="utf-8")
+    collector = replace_once(
+        collector,
+        "def fetch(key,url,validate=None):\\n",
+        """def failure_detail(error):
+    # Bound diagnostics; never dump a full provider response into logs.
+    code=getattr(error,'code',None)
+    if code is not None:
+        try: body=error.read(512).decode('utf-8','replace')
+        except Exception: body=''
+        body=' '.join(body.split())[:240]
+        return f'HTTP {code}'+(f' body={body}' if body else '')
+    message=' '.join(str(error).split())[:240]
+    return f'{type(error).__name__}'+(f' {message}' if message else '')
+
+def fetch(key,url,validate=None):
+""",
+        "collector diagnostic helper insertion")
+    collector = replace_once(
+        collector,
+        "        if key=='gold':d=d['current']['gold_futures'];assert d.get('ts') and float(d['p'].replace(',',''))>0\\n        elif key in ('history','tether'):assert d.get('data') and len(d['data'][0])>=8\\n",
+        """        if key=='gold':
+            if not isinstance(d,dict) or not isinstance(d.get('current'),dict) or not isinstance(d['current'].get('gold_futures'),dict):
+                raise ValueError('gold payload missing current.gold_futures object')
+            d=d['current']['gold_futures']
+            if not d.get('ts'):raise ValueError('gold timestamp missing')
+            try:price=float(str(d.get('p','')).replace(',',''))
+            except (TypeError,ValueError):raise ValueError('gold price is not numeric')
+            if price<=0:raise ValueError('gold price is not positive')
+        elif key in ('history','tether'):
+            if not isinstance(d,dict):raise ValueError(f'{key} payload is not an object')
+            rows=d.get('data')
+            if not isinstance(rows,list) or not rows:raise LookupError(f'{key} data array is empty or missing')
+            if not isinstance(rows[0],list):raise ValueError(f'{key} first data row is not an array')
+            if len(rows[0])<8:raise ValueError(f'{key} first data row has {len(rows[0])} fields; expected at least 8')
+""",
+        "collector payload validation diagnostics")
+    collector = replace_once(
+        collector,
+        "        code=getattr(e,'code',None);print('failed',key,code or type(e).__name__,flush=True)",
+        "        print('failed',key,failure_detail(e),flush=True)",
+        "collector failure log detail")
+    collect_path.write_text(collector, encoding="utf-8")
+
+    diagnostic_tests = '''import sys
+import unittest
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import collect
+
+class FakeHTTPError(Exception):
+    code = 500
+    def read(self, size=-1):
+        return b'<html>upstream temporary failure</html>'
+
+class CollectorDiagnosticsTests(unittest.TestCase):
+    def test_http_error_includes_status_and_bounded_body(self):
+        detail = collect.failure_detail(FakeHTTPError())
+        self.assertIn('HTTP 500', detail)
+        self.assertIn('upstream temporary failure', detail)
+
+    def test_validation_error_includes_reason(self):
+        detail = collect.failure_detail(ValueError('gold timestamp missing'))
+        self.assertIn('ValueError', detail)
+        self.assertIn('gold timestamp missing', detail)
+
+if __name__ == '__main__':
+    unittest.main()
+'''
+    (RUNTIME / "tests" / "test_collect_diagnostics.py").write_text(diagnostic_tests, encoding="utf-8")
+    print("Applied hash-verified audit patch: source timestamp gates, USDTIRT FX-only exclusion, and bounded collector diagnostics with regression tests.", flush=True)
 
 if __name__ == "__main__":
     main()
