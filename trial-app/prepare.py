@@ -1,4 +1,4 @@
-"""Fetch and verify the immutable trial ZIP, then unpack only runtime files."""
+"""Fetch and verify the immutable trial ZIP, then unpack runtime and stale seed data."""
 from pathlib import Path, PurePosixPath
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
@@ -15,6 +15,8 @@ ROOT_FILES = {
     "ANDROID-GUIDE-FA.txt",
 }
 TEST_PREFIX = "tests/"
+LEGACY_PREFIX = "archive/snapshots-legacy-2026-12-23/"
+SEED_KEYS = {"stats", "book", "world", "gold"}
 
 def main():
     req = Request(URL, headers={"User-Agent": "SobhNama-Trial-Builder/1.0"})
@@ -28,6 +30,7 @@ def main():
         if bad:
             raise SystemExit(f"Corrupt ZIP member: {bad}")
         written = []
+        seeds = []
         for info in zf.infolist():
             if info.is_dir() or not info.filename.startswith(PREFIX):
                 continue
@@ -35,17 +38,27 @@ def main():
             path = PurePosixPath(relative)
             if path.is_absolute() or ".." in path.parts:
                 raise SystemExit(f"Unsafe archive path: {info.filename}")
-            allowed = relative in ROOT_FILES or relative.startswith(TEST_PREFIX)
-            if not allowed:
+            target = None
+            if relative in ROOT_FILES or relative.startswith(TEST_PREFIX):
+                target = Path(*path.parts)
+            elif relative.startswith(LEGACY_PREFIX):
+                tail = relative[len(LEGACY_PREFIX):]
+                parts = PurePosixPath(tail).parts
+                if len(parts) == 2 and parts[0] in SEED_KEYS and parts[1].endswith(".json"):
+                    # Preserve old source timestamps; runtime freshness checks must reject stale seeds.
+                    target = Path("snapshots") / parts[0] / parts[1]
+                    seeds.append(f"{parts[0]}/{parts[1]}")
+            if target is None:
                 continue
-            target = Path(*path.parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(zf.read(info))
             written.append(relative)
     required = {"server.py", "collect.py", "build.py", "quality.py", "SobhNama-011.html"}
     if not required.issubset(set(written)):
         raise SystemExit(f"Missing required runtime files: {sorted(required - set(written))}")
-    print(f"Verified SHA-256 {actual}; extracted {len(written)} runtime files.", flush=True)
+    if not seeds:
+        raise SystemExit("No legacy seed snapshots found; cannot safely initialize dashboard state.")
+    print(f"Verified SHA-256 {actual}; extracted {len(written)} files and {len(seeds)} explicitly stale seed snapshots.", flush=True)
 
 if __name__ == "__main__":
     main()
