@@ -44,6 +44,25 @@ def inspect_bundle():
                 lines = bundle.read(filename).decode("utf-8").splitlines()
                 for lo, hi in ranges:
                     print("SOBHNAMA_SOURCE " + json.dumps({"file": filename, "start_line": lo, "end_line": min(hi, len(lines)), "text": "\\n".join(f"{i+1}: {lines[i]}" for i in range(lo-1, min(hi, len(lines))))}, ensure_ascii=False), flush=True)
+            # Inspect UI eligibility/state mapping without dumping unrelated assets.
+            for filename in ("ui.js", "tools.js", "sync.js"):
+                try:
+                    lines = bundle.read(filename).decode("utf-8").splitlines()
+                except KeyError:
+                    continue
+                hits = [i for i, line in enumerate(lines) if any(term in line.lower() for term in (
+                    "candidate", "eligible", "reject", "errors", "signal", "strong", "watch",
+                    "نامزد", "فرصت", "خطا", "خرید", "فروش", "امتیاز"
+                ))]
+                chosen = set()
+                for i in hits:
+                    for j in range(max(0, i-2), min(len(lines), i+3)):
+                        chosen.add(j)
+                ordered = sorted(chosen)
+                chunks = []
+                for i in ordered:
+                    chunks.append(f"{i+1}: {lines[i]}")
+                print("SOBHNAMA_UI_AUDIT " + json.dumps({"file": filename, "line_count": len(lines), "hit_count": len(hits), "snippets": chunks[:220]}, ensure_ascii=False), flush=True)
         print("SOBHNAMA_BUNDLE_INSPECTION " + json.dumps({"status": "ok", "mode": "read_only"}, ensure_ascii=False), flush=True)
     except Exception as exc:
         print("SOBHNAMA_BUNDLE_INSPECTION " + json.dumps({"status": "error", "error": f"{type(exc).__name__}: {exc}"[:500]}, ensure_ascii=False), flush=True)
