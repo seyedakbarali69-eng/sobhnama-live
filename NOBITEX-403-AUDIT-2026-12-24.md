@@ -140,3 +140,14 @@ Limits:
 - This confirms one successful post-patch sample only; sustained multi-interval freshness and reliability are not yet established.
 - No order was placed. Production branch `main` and production Render service were not changed.
 - Binance `closeTime` misuse remains a separate open defect.
+
+
+### Second spaced sample after validation patch
+A second accepted application sample was logged at `2026-12-23T21:43:09.523952Z`, about 63 seconds after the first:
+- Response received at `1798062189511` ms.
+- USDTIRT `lastUpdate=1798062187961` ms; measured age 1,550 ms.
+- 24 bids and 24 asks.
+- Best bid `2,913,000` Rials; best ask `2,914,240` Rials.
+- Collector again logged `ok book`.
+
+The two consecutive application samples support that the validation patch is being exercised on the normal 60-second order-book refresh cycle. They are still only two samples; this is not a long-duration availability test. The 403s on USDTIRT candles and trades were also reproduced during this test run.
