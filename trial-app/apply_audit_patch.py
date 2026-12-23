@@ -82,6 +82,33 @@ def main():
         "    gold=dict(p=number(q['p'])/10 if q else None,at=int(datetime.fromisoformat(q['ts']).replace(tzinfo=TZ).timestamp()*1000) if q else None,series=price_rows(payload('history',{'data':[]})))",
         "    gold_source_at=gold_source_timestamp_ms(q.get('ts')) if q else None\n    gold_received=src['gold']['receivedAt'] or 0\n    gold_fresh=is_fresh(gold_source_at,gold_received,GOLD_MAX_AGE_MS)\n    gold=dict(p=(number(q['p'])/10 if q and gold_fresh else None),at=gold_source_at,sourceAt=gold_source_at,receivedAt=gold_received,fresh=gold_fresh,series=price_rows(payload('history',{'data':[]})))",
         "TGJU source timestamp and freshness gate")
+    build = replace_once(
+        build,
+        "def calc(k,x,books,ref_at,samples=None):",
+        """def fresh_trade(trade, now_ms, max_age_ms=1800000):
+    \"\"\"Return (price, timestamp) only for a timestamped, non-future, fresh trade.\"\"\"
+    if not isinstance(trade,dict):return None,None
+    stamp=number(trade.get('time'));price=number(trade.get('price'))
+    if stamp is None or price is None or price<=0:return None,None
+    stamp=int(stamp)
+    if not 0<=now_ms-stamp<=max_age_ms:return None,None
+    return price,stamp
+
+def calc(k,x,books,ref_at,samples=None):""",
+        "fresh timestamped trade helper",
+    )
+    build = replace_once(
+        build,
+        "    stamp=trade.get('time');tp=money(trade.get('price'));series,vs,match=candle(hist,last);prices=list(series.values());dates=list(series)",
+        "    raw_trade,stamp=fresh_trade(trade,now)\n    tp=money(raw_trade);last=tp\n    series,vs,match=candle(hist,last);prices=list(series.values());dates=list(series)",
+        "use fresh trade as displayed price",
+    )
+    build = replace_once(
+        build,
+        "    if not tp or not stamp:errors.append('معامله زمان‌دار نداریم')",
+        "    if not tp or not stamp:errors.append('قیمت معامله زمان‌دار و تازه در دسترس نیست')",
+        "fresh trade validation message",
+    )
     build_path.write_text(build, encoding="utf-8")
 
     # USDTIRT is an FX reference, not a tradable asset for UDF candle rotation.
@@ -203,6 +230,7 @@ if __name__ == '__main__':
     unittest.main()
 '''
     (RUNTIME / "tests" / "test_collect_diagnostics.py").write_text(diagnostic_tests, encoding="utf-8")
+    (RUNTIME / "tests" / "test_fresh_trade.py").write_text("import sys\nimport unittest\nfrom pathlib import Path\nsys.path.insert(0,str(Path(__file__).resolve().parents[1]))\nfrom build import fresh_trade\n\nclass FreshTradeTests(unittest.TestCase):\n    def test_fresh_timestamped_trade_is_accepted(self):\n        self.assertEqual(fresh_trade({'price':'290000','time':950000},1000000),(290000.0,950000))\n    def test_stale_trade_is_rejected(self):\n        self.assertEqual(fresh_trade({'price':'290000','time':1},1000000),(None,None))\n    def test_missing_timestamp_is_rejected(self):\n        self.assertEqual(fresh_trade({'price':'290000'},1000000),(None,None))\n    def test_future_timestamp_is_rejected(self):\n        self.assertEqual(fresh_trade({'price':'290000','time':1000001},1000000),(None,None))\n    def test_invalid_price_is_rejected(self):\n        self.assertEqual(fresh_trade({'price':'0','time':950000},1000000),(None,None))\n\nif __name__=='__main__':unittest.main()\n", encoding="utf-8")
     print("Applied hash-verified audit patch: source timestamp gates, USDTIRT FX-only exclusion, and bounded collector diagnostics with regression tests.", flush=True)
 
 if __name__ == "__main__":
