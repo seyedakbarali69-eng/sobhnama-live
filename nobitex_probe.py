@@ -39,7 +39,7 @@ def inspect_bundle():
             print("SOBHNAMA_BUNDLE_FILES " + json.dumps(bundle.namelist(), ensure_ascii=False), flush=True)
             for filename, ranges in {
                 "collect.py": [(1, 82)],
-                "server.py": [(82, 144), (218, 238)],
+                "server.py": [(82, 144), (145, 196), (218, 238)],
                 "build.py": [(1, 132)],
             }.items():
                 lines = bundle.read(filename).decode("utf-8").splitlines()
