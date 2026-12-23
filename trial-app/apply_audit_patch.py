@@ -1,0 +1,121 @@
+"""Apply reviewed, hash-guarded data-freshness fixes to the isolated trial runtime."""
+from pathlib import Path
+import hashlib
+
+ROOT = Path(__file__).resolve().parent
+RUNTIME = ROOT / "runtime"
+BASE_SHA256 = {
+    "build.py": "8c86eaf7e1208483b3572f5fe3fb23375557a22b62f019d61176bcdcf79c0da5",
+    "quality.py": "7c0292a2dd9709b75fdc270fb65eb7f6a23d713fcfdf7a8cab07e673718efde3",
+}
+
+TESTS = '''import unittest
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from quality import source_timestamp_ms,is_fresh,GLOBAL_MAX_AGE_MS
+
+class FreshnessTests(unittest.TestCase):
+    def test_iso_z(self):
+        self.assertEqual(source_timestamp_ms("2026-12-23T12:00:00Z"),1798027200000)
+    def test_missing_or_naive_timestamp_is_unknown(self):
+        self.assertIsNone(source_timestamp_ms(None))
+        self.assertIsNone(source_timestamp_ms("2026-12-23T12:00:00"))
+    def test_fresh_inside_budget(self):
+        self.assertTrue(is_fresh(1_000_000,1_000_000+GLOBAL_MAX_AGE_MS,GLOBAL_MAX_AGE_MS))
+    def test_stale_outside_budget(self):
+        self.assertFalse(is_fresh(1_000_000,1_000_001+GLOBAL_MAX_AGE_MS,GLOBAL_MAX_AGE_MS))
+    def test_small_future_skew_accepted_but_large_future_rejected(self):
+        self.assertTrue(is_fresh(1_060_000,1_000_000,GLOBAL_MAX_AGE_MS))
+        self.assertFalse(is_fresh(1_060_001,1_000_000,GLOBAL_MAX_AGE_MS))
+
+if __name__ == "__main__":
+    unittest.main()
+
+class GoldTimestampTests(unittest.TestCase):
+    def test_tgju_naive_timestamp_is_explicitly_tehran_local(self):
+        from quality import gold_source_timestamp_ms
+        from zoneinfo import ZoneInfo
+        from datetime import datetime
+        expected=int(datetime(2026,12,23,12,0,0,tzinfo=ZoneInfo('Asia/Tehran')).timestamp()*1000)
+        self.assertEqual(gold_source_timestamp_ms('2026-12-23 12:00:00'),expected)
+
+    def test_tgju_offset_is_preserved_not_overwritten(self):
+        from quality import gold_source_timestamp_ms
+        self.assertEqual(gold_source_timestamp_ms('2026-12-23T12:00:00+00:00'),
+                         gold_source_timestamp_ms('2026-12-23T15:30:00+03:30'))
+
+    def test_tgju_invalid_timestamp_is_unknown(self):
+        from quality import gold_source_timestamp_ms
+        self.assertIsNone(gold_source_timestamp_ms('not-a-date'))
+        self.assertIsNone(gold_source_timestamp_ms(None))
+'''
+
+def replace_once(text: str, old: str, new: str, label: str) -> str:
+    count = text.count(old)
+    if count != 1:
+        raise SystemExit(f"Expected exactly one {label} anchor; found {count}")
+    return text.replace(old, new, 1)
+
+def main():
+    if not RUNTIME.is_dir():
+        raise SystemExit("Trial runtime was not prepared")
+    for name, expected in BASE_SHA256.items():
+        path = RUNTIME / name
+        if not path.is_file():
+            raise SystemExit(f"Missing baseline file: {name}")
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        if actual != expected:
+            raise SystemExit(f"Unexpected baseline {name}: {actual}")
+
+    build_path = RUNTIME / "build.py"
+    build = build_path.read_text(encoding="utf-8")
+    build = replace_once(build,
+        "from quality import GLOBAL_MAX_AGE_MS,source_timestamp_ms,is_fresh",
+        "from quality import GLOBAL_MAX_AGE_MS,GOLD_MAX_AGE_MS,source_timestamp_ms,gold_source_timestamp_ms,is_fresh",
+        "build.py import")
+    build = replace_once(build,
+        "src={k:dict(at=v.get('receivedAt',v['at']),receivedAt=v.get('receivedAt',v['at']),url=v['url']) if v else dict(at=None,receivedAt=None,url=URL[k]) for k,v in feeds.items()}",
+        "src={k:dict(at=v.get('receivedAt',v['at']),receivedAt=v.get('receivedAt',v['at']),sourceAt=None if k=='stats' else v.get('sourceAt'),url=v['url']) if v else dict(at=None,receivedAt=None,sourceAt=None,url=URL[k]) for k,v in feeds.items()}",
+        "Nobitex source timestamps")
+    build = replace_once(build,
+        "        m=calc(k,x,books,ref,(hist,trade))\n        if not -60000<=now-src['stats']['at']<=300000",
+        "        m=calc(k,x,books,ref,(hist,trade))\n        if src['stats']['sourceAt'] is None:m['errors'].append('زمان انتشار قیمت آماری نوبیتکس از منبع ارائه نشده؛ زمان دریافت جایگزین آن نیست')\n        if not -60000<=now-src['stats']['at']<=300000",
+        "Nobitex stats timestamp gate")
+    build = replace_once(build,
+        "    gold=dict(p=number(q['p'])/10 if q else None,at=int(datetime.fromisoformat(q['ts']).replace(tzinfo=TZ).timestamp()*1000) if q else None,series=price_rows(payload('history',{'data':[]})))",
+        "    gold_source_at=gold_source_timestamp_ms(q.get('ts')) if q else None\n    gold_received=src['gold']['receivedAt'] or 0\n    gold_fresh=is_fresh(gold_source_at,gold_received,GOLD_MAX_AGE_MS)\n    gold=dict(p=(number(q['p'])/10 if q and gold_fresh else None),at=gold_source_at,sourceAt=gold_source_at,receivedAt=gold_received,fresh=gold_fresh,series=price_rows(payload('history',{'data':[]})))",
+        "TGJU source timestamp and freshness gate")
+    build_path.write_text(build, encoding="utf-8")
+
+    quality_path = RUNTIME / "quality.py"
+    quality = quality_path.read_text(encoding="utf-8")
+    quality = replace_once(quality, "from datetime import datetime\n",
+                           "from datetime import datetime\nfrom zoneinfo import ZoneInfo\n",
+                           "quality.py timezone import")
+    quality += '''
+
+def gold_source_timestamp_ms(value: Any) -> int | None:
+    """Parse TGJU timestamp; naive timestamps are interpreted as Tehran local time.
+
+    Offset-aware inputs retain their supplied offset. No receive-time fallback is permitted.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=ZoneInfo("Asia/Tehran"))
+        return int(parsed.timestamp() * 1000)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+'''
+    quality_path.write_text(quality, encoding="utf-8")
+
+    tests_path = RUNTIME / "tests" / "test_quality.py"
+    tests_path.parent.mkdir(parents=True, exist_ok=True)
+    tests_path.write_text(TESTS, encoding="utf-8")
+    print("Applied hash-verified audit patch: Nobitex timestamp gate, TGJU timestamp parsing/freshness, and 3 regression tests.", flush=True)
+
+if __name__ == "__main__":
+    main()
