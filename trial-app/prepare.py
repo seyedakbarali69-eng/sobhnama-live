@@ -1,4 +1,4 @@
-"""Fetch and verify the immutable trial ZIP, then unpack runtime and stale seed data."""
+"""Fetch and verify the immutable trial ZIP into an isolated runtime directory."""
 from pathlib import Path, PurePosixPath
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
@@ -25,6 +25,8 @@ def main():
     actual = hashlib.sha256(archive).hexdigest()
     if actual != EXPECTED_SHA256:
         raise SystemExit(f"Trial archive SHA-256 mismatch: {actual}")
+    runtime = Path(__file__).resolve().parent / "runtime"
+    runtime.mkdir(parents=True, exist_ok=True)
     with ZipFile(io.BytesIO(archive)) as zf:
         bad = zf.testzip()
         if bad:
@@ -40,13 +42,12 @@ def main():
                 raise SystemExit(f"Unsafe archive path: {info.filename}")
             target = None
             if relative in ROOT_FILES or relative.startswith(TEST_PREFIX):
-                target = Path(*path.parts)
+                target = runtime.joinpath(*path.parts)
             elif relative.startswith(LEGACY_PREFIX):
                 tail = relative[len(LEGACY_PREFIX):]
                 parts = PurePosixPath(tail).parts
                 if len(parts) == 2 and parts[0] in SEED_KEYS and parts[1].endswith(".json"):
-                    # Preserve old source timestamps; runtime freshness checks must reject stale seeds.
-                    target = Path("snapshots") / parts[0] / parts[1]
+                    target = runtime / "snapshots" / parts[0] / parts[1]
                     seeds.append(f"{parts[0]}/{parts[1]}")
             if target is None:
                 continue
@@ -58,7 +59,7 @@ def main():
         raise SystemExit(f"Missing required runtime files: {sorted(required - set(written))}")
     if not seeds:
         raise SystemExit("No legacy seed snapshots found; cannot safely initialize dashboard state.")
-    print(f"Verified SHA-256 {actual}; extracted {len(written)} files and {len(seeds)} explicitly stale seed snapshots.", flush=True)
+    print(f"Verified SHA-256 {actual}; extracted {len(written)} files and {len(seeds)} explicitly stale seed snapshots into {runtime}.", flush=True)
 
 if __name__ == "__main__":
     main()
