@@ -175,3 +175,28 @@ This sample rules out a blanket outage of Nobitex trades and daily-candle endpoi
 4. Keep USDTIRT out of altcoin candidate ranking unless its role is explicitly separated as an FX/reference market. Keep the Binance `closeTime` defect, stale gold quote and strategy/backtest validation as independent open issues.
 
 No production branch, production Render service, trading account or order was changed. No trading signal is authorized by this diagnostic sample.
+
+
+## Second six-market probe sample (2026-12-24)
+
+The follow-up probe deployment `dep-dcm4jc740ujc73ebtmj0` reached `live` (finished `2026-12-23T22:23:18.643911Z`). Startup probe generated at `2026-12-23T22:23:16.665536Z`.
+
+All six tested markets again returned HTTP 200 JSON for recent trades (20 records each) and HTTP 200 UDF daily candles (`s=ok`, 112 time/close/volume entries each): BTCIRT, ETHIRT, LTCIRT, BTCUSDT, ETHUSDT and LTCUSDT. Latest trade times were within the few minutes preceding the probe. Last daily candle timestamp remained `2026-12-23T20:30:00Z`. Array lengths match, but full timestamp ordering/uniqueness, daily continuity and OHLCV numeric validity still need explicit checking.
+
+USDTIRT recheck:
+- Direct single-market order book: HTTP 403 HTML.
+- Direct recent trades: HTTP 403 HTML.
+- All-market order book: HTTP 200 JSON; 24 bids/24 asks; `lastUpdate=2026-12-23T22:23:00.961Z`, response received at `22:23:02.486572Z`, age about 1.53 seconds. Best bid 2,913,000 Rial; best ask 2,913,970 Rial.
+- Market stats: HTTP 200 JSON; bestBuy 2,913,000 and bestSell 2,913,970 Rial. In this second sample both best prices matched the all-market book exactly. Stats still has no independent source timestamp in the response.
+
+App `/data` was received at `22:22:59.924992Z`, HTTP 200, gzip and valid JSON; payload made at `22:22:57.096Z`, 245,560 compressed / 763,972 uncompressed bytes; 500 world entries and 503 markets. It reported 483 markets with data errors and 480 with analytical rejects (overlap possible); top errors: no timestamped trade 483, candle missing 422. This snapshot is better than earlier counters but remains a high missing-data rate; rotating scheduler coverage means these counts are not a clean per-market failure rate.
+
+The gold source fetch timestamp was fresh in the audit, but `gold_at=1797885000000` corresponds to `2026-12-21T20:30:00Z`, approximately 49 hours before this sample. Thus the underlying gold quote remains stale and cannot be used as a live tradable price.
+
+### Updated interpretation
+The second spaced startup sample repeats successful trades and daily-candle responses for the six selected markets. It also repeats a fresh USDTIRT all-book snapshot, and this time stats bid/ask match the book exactly. This strengthens the evidence that Nobitex is not generally inaccessible from the probe environment. However, the two samples are close in time (about 2 minutes), not a 24–72 hour reliability test. The direct USDTIRT book/trades 403 persists. Crucially, success in the standalone probe has not yet been reconciled with the app collector's own rotating snapshots, which still report hundreds of missing trades/candles.
+
+### Project readiness
+This is progress in source diagnosis and independent endpoint verification, not proof that the app's complete live-data pipeline is reliable. No trading signal, backtest performance or production readiness is established. Open items remain: app ingestion/rotation reconciliation; wider symbol coverage and longer spaced monitoring; full candle integrity validation; USDTIRT exclusion from candidate ranking; Binance ticker `closeTime` timestamp correction; stale gold quote and tradable melted-gold pricing; strategy backtest and paper trading.
+
+No production code/settings changed and no orders were placed.
