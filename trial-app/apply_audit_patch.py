@@ -393,6 +393,16 @@ if __name__ == '__main__':
         "${x.errors.length?`<b class=\"gold\">شواهد ناکافی</b><p>${x.errors.join('؛ ')}</p>`:initial(x)?`<b class=\"gold\">زیرنظر اولیه · نه سیگنال خرید</b><p>هنوز ${x.reject.join('، ')} تأیید نشده است. شرط انتقال به فرصت قوی: روند هفتگی مثبت و پایانی بالای میانگین ۷روزه بالاتر از میانگین ۲۰روزه، نسبت حجم حداقل ۱، و تازه‌بودن دوبارهٔ معامله و دفتر.</p>`:x.reject.length?`<b>ریسک یا معیار نقدشوندگی</b><p>معیارهای ردشده: ${x.reject.join('، ')}</p>`:`<b class=\"a\">در زمان ثبت از غربال عبور کرد</b>`}</div>",
         "show market early-watch explanation",
     )
+    html = replace_once(html,
+        "آخرین قیمت آماری · زمان دقیق انتشار نامعلوم · دریافت ${fmt(S.stats.at)}",
+        "قیمت از آخرین معاملهٔ زمان‌دار · زمان معامله ${fmt(x.stamp)} · دریافت معامله ${fmt(x.tt)}؛ آمار ۲۴ساعته جداگانه است و زمان انتشار آن از منبع مشخص نیست.",
+        "show timestamped trade as primary price",
+    )
+    html = replace_once(html,
+        "قیمت‌ها از آمار عمومی، شکاف از دفتر سفارش و روند هفتگی از پایانی‌های روزانه است.",
+        "قیمت از آخرین معاملهٔ زمان‌دار، شکاف و عمق از دفتر سفارش و روند هفتگی از پایانی‌های روزانه است. گردش ۲۴ساعته از آمار نوبیتکس با زمان منبع نامعلوم فقط شاخص تقریبی است.",
+        "explain source-time limits in spot listing",
+    )
     html = replace_once(html, "function gold(){", "function nerkharaGoldCard(){\n const checks=G.crossChecks||{};\n const row=(key,label,unit)=>{\n  const q=checks[key],fresh=!!(q?.fresh&&ok(q.p));\n  const sources=q?.sources?fa(q.sources)+' منبع · ': '';\n  const spread=ok(q?.providerSpreadPct)?' · اختلاف منابع '+fa(q.providerSpreadPct,2)+'٪':'';\n  const price=fresh?num(q.p)+' تومان':'—';\n  const sourceAt=q?.sourceAt?fmt(q.sourceAt):'نامعلوم';\n  const receivedAt=q?.receivedAt?fmt(q.receivedAt):'نامعلوم';\n  return '<div class=\"pair spread\"><div><b>'+label+'</b><small>'+unit+' · '+sources+esc(q?.method||'روش نامشخص')+spread+'</small><small>زمان منبع: '+sourceAt+' · دریافت: '+receivedAt+'</small></div><b>'+price+'</b></div>';\n };\n const freshCount=Object.values(checks).filter(q=>q?.fresh&&ok(q.p)).length;\n return '<section class=\"card\"><div class=\"spread\"><h2>مرجع کمکی طلا · نرخ‌آرا</h2>'+link('https://nerkhara.com/api/','منبع نرخ‌آرا')+'</div><p>منبع رایگان بدون کلید؛ داده‌ها هر ۱۰ دقیقه بازسازی می‌شوند. این ارقام فقط نرخ مرجع برای مقایسه‌اند، نه قیمت خرید/فروش قابل معامله.</p>'+row('gold-18k','طلای ۱۸ عیار','هر گرم')+row('gold-mesghal','طلای آب‌شده','هر مثقال')+(freshCount?badge(fa(freshCount)+' نرخ مرجع تازه','up'):badge('زمان یا قیمت معتبر در دسترس نیست','gold'))+'<p class=\"note\">زمان گزارش‌شدهٔ هر نرخ از زمان دریافت پاسخ جداست. قیمت مرجع نرخ‌آرا را جایگزین قیمت قابل معاملهٔ آب‌شده نکنید.</p></section>';\n}" + "function gold(){", "NerkhAra gold reference UI helper")
     html = replace_once(html,
         "</section><section class=\"card\"><h2>هزینه و سربه‌سر فرضی</h2>",
