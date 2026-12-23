@@ -1,39 +1,73 @@
 #!/usr/bin/env python3
 """Read-only Nobitex public endpoint probe for the SobhNama test environment."""
+import ast
+import base64
+import io
 import json
 import os
 import time
+import zipfile
+import zlib
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 BASE = "https://apiv2.nobitex.ir"
-HEADERS = {
-    "Accept": "application/json",
-    "User-Agent": "SobhNamaPro-Nobitex-Diagnostic/1.0 (read-only)",
-}
+HEADERS = {"Accept": "application/json", "User-Agent": "SobhNamaPro-Nobitex-Diagnostic/1.1 (read-only)"}
 TARGETS = [
     ("orderbook_usdtirt", BASE + "/v3/orderbook/USDTIRT"),
     ("orderbook_all", BASE + "/v3/orderbook/all"),
     ("market_stats_usdtirt", BASE + "/market/stats?srcCurrency=usdt&dstCurrency=rls"),
     ("trades_usdtirt", BASE + "/v2/trades/USDTIRT"),
 ]
+GITHUB_RAW = "https://raw.githubusercontent.com/seyedakbarali69-eng/sobhnama-live/audit-test-2026-12-24/app.py"
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat()
 
+def inspect_bundle():
+    """Decode the ZIP as data only; never import or execute bundled application code."""
+    report = {"bundle_inspection": "read_only", "source_url": GITHUB_RAW, "files": {}}
+    try:
+        req = Request(GITHUB_RAW, headers={"User-Agent": "SobhNamaPro-Audit/1.0"})
+        with urlopen(req, timeout=25) as response:
+            source = response.read(5_000_000).decode("utf-8")
+        tree = ast.parse(source)
+        payload_node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_PAYLOAD" for t in n.targets))
+        payload = ast.literal_eval(payload_node.value)
+        archive = zlib.decompress(base64.b85decode(payload.encode("ascii")))
+        with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+            wanted = ("collect.py", "server.py", "build.py")
+            for filename in wanted:
+                try:
+                    text = bundle.read(filename).decode("utf-8")
+                except KeyError:
+                    continue
+                lines = text.splitlines()
+                needles = ("USDTIRT", "orderbook", "bestBuy", "bestSell", "lastUpdate", "c/", "t/", "closeTime", "lastPrice", "ticker")
+                hits = []
+                for i, line in enumerate(lines):
+                    if any(term.lower() in line.lower() for term in needles):
+                        lo, hi = max(0, i-2), min(len(lines), i+3)
+                        block = {"start_line": lo+1, "end_line": hi, "text": "\n".join(lines[lo:hi])}
+                        if not hits or block["start_line"] > hits[-1]["end_line"]:
+                            hits.append(block)
+                        else:
+                            hits[-1]["end_line"] = block["end_line"]
+                            hits[-1]["text"] += "\n" + "\n".join(lines[max(lo, hits[-1]["end_line"]-lo):hi])
+                report["files"][filename] = {"line_count": len(lines), "matches": hits[:35]}
+        report["status"] = "ok"
+    except Exception as exc:
+        report["status"] = "error"
+        report["error"] = f"{type(exc).__name__}: {exc}"[:500]
+    print("SOBHNAMA_BUNDLE_INSPECTION " + json.dumps(report, ensure_ascii=False), flush=True)
+
 def summarize(name, status, headers, body, request_at, received_at, error=None):
-    item = {
-        "name": name,
-        "request_at_utc": request_at,
-        "received_at_utc": received_at,
-        "http_status": status,
-        "date_header": headers.get("Date") if headers else None,
-        "content_type": headers.get("Content-Type") if headers else None,
-        "body_excerpt": body[:400] if body else "",
-        "json_valid": False,
-    }
+    item = {"name": name, "request_at_utc": request_at, "received_at_utc": received_at,
+            "http_status": status, "date_header": headers.get("Date") if headers else None,
+            "content_type": headers.get("Content-Type") if headers else None,
+            "body_excerpt": body[:400] if body else "", "json_valid": False}
     if error:
         item["transport_error"] = error[:300]
     try:
@@ -92,14 +126,11 @@ def probe():
         received_at = utc_now()
         results.append(summarize(name, status, response_headers, body, request_at, received_at, error))
         time.sleep(0.5)
-    return {
-        "probe": "nobitex_public_api",
-        "mode": "read_only",
-        "generated_at_utc": utc_now(),
-        "results": results,
-        "warning": "HTTP success alone does not establish market-data freshness or tradability. Check lastUpdate/trade time and non-empty book levels.",
-    }
+    return {"probe": "nobitex_public_api", "mode": "read_only", "generated_at_utc": utc_now(),
+            "results": results,
+            "warning": "HTTP success alone does not establish market-data freshness or tradability. Check lastUpdate/trade time and non-empty book levels."}
 
+inspect_bundle()
 RESULT = probe()
 print("SOBHNAMA_NOBITEX_PROBE " + json.dumps(RESULT, ensure_ascii=False), flush=True)
 
