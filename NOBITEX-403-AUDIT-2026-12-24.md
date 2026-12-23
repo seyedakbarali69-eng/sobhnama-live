@@ -349,3 +349,28 @@ A fresh manual redeploy of the read-only probe service reached Render status `li
 This is another short point-in-time sample, not continuous monitoring or a 24–72 hour stability result. Although the aggregate book contains 24 levels per side, the best ask quantity was only 1.33 in the API's quantity field; depth adequacy must be evaluated at the intended trade size and with verified units. The direct trades route remains unavailable, so an independent latest-trade timestamp is not verified by this probe. The app-data audit line was not emitted in the visible Render application logs for this redeploy; therefore no new market-payload freshness/error-count result is claimed from this run. The probe service's HTTP root summary confirms only the Nobitex direct endpoint results above.
 
 No production change, live order, or trading signal was made.
+
+
+## Third probe and exposed application-data audit (2026-12-23 22:15:39–22:15:56 UTC)
+
+The follow-up probe deploy `dep-dcm4fs6gekts738clpf0` reached `live` at `2026-12-23T22:16:02.022Z`. Its root response now exposes the safe `app_data_audit` summary as well as the independent Nobitex endpoint tests.
+
+### Application `/data` response
+- Request: `22:15:48.753166Z`; received: `22:15:48.897385Z`; HTTP 200, JSON content, gzip encoding, `Cache-Control: no-store`.
+- 186,452 compressed bytes; 628,216 decompressed bytes; JSON parse valid.
+- Payload `made_at_utc=22:15:39.815Z`; response received about 9.08 seconds after payload generation.
+- 500 world entries; 503 market entries; 492 markets with data errors; 472 markets with analytical rejects. These counts can overlap and must not be summed. This is not a clean or signal-ready market dataset.
+- Source timestamps at the payload snapshot: stats `22:15:09.379Z`; book `22:15:25.945Z`; gold `22:14:48.645Z`; events `22:04:40.065Z`; history `22:04:59.894Z`; world/CoinPaprika `22:14:41.266Z`; Binance `22:15:17.874Z`; tether `22:05:07.171Z`.
+- `gold_at=2026-12-21T20:30:00Z`, roughly 49 hours before this payload. The separate gold source timestamp is therefore stale relative to this snapshot; it must not be represented as a live gold quote. Events/history/tether source timestamps are also about 10–11 minutes old at snapshot time, while the listed stats/book/world/Binance timestamps are within about one minute.
+- These are application source metadata timestamps. They do not independently prove exchange last-trade time or order-book freshness for every market.
+
+### Independent Nobitex checks in the same probe
+- Direct `/v3/orderbook/USDTIRT`: HTTP 403 / HTML.
+- Aggregate `/v3/orderbook/all`: HTTP 200 / valid JSON; USDTIRT present with 24 bids and 24 asks. `lastUpdate=1798064149961` = `22:15:49.961Z`; response received `22:15:54.294911Z`, approximately 4.33 seconds after that update.
+- Best bid `2,913,000` Rial (quantity `444.47`); best ask `2,914,270` Rial (quantity `1.33`).
+- Market stats endpoint: HTTP 200 / valid JSON, received `22:15:55.666637Z`; bestBuy `2,913,000`, bestSell `2,914,270`, latest `2,913,000` Rial. Best prices agree with the aggregate book.
+- Indicative top-of-book spread: approximately `0.0436%`. This is not depth-adjusted execution cost or slippage.
+- Direct `/v2/trades/USDTIRT`: HTTP 403 / HTML. No independent recent-trade timestamp is available from this route.
+
+### Conclusion
+The probe transport and gzip/JSON handling now work and the app's source-age metadata is visible. However, market coverage quality remains poor (492/503 with data errors), gold data is around 49 hours old, direct orderbook/trades endpoints remain blocked with 403, and book ask size is small in the reported quantity units. Do not issue trading signals from this snapshot. No production changes or live orders were made.
