@@ -109,6 +109,12 @@ def calc(k,x,books,ref_at,samples=None):""",
         "    if not tp or not stamp:errors.append('قیمت معامله زمان‌دار و تازه در دسترس نیست')",
         "fresh trade validation message",
     )
+    build = replace_once(
+        build,
+        "        if src['stats']['sourceAt'] is None:m['errors'].append('زمان انتشار قیمت آماری نوبیتکس از منبع ارائه نشده؛ زمان دریافت جایگزین آن نیست')\\n",
+        "",
+        "remove untimestamped stats price gate after timestamped trade validation",
+    )
     build_path.write_text(build, encoding="utf-8")
 
     # USDTIRT is an FX reference, not a tradable asset for UDF candle rotation.
