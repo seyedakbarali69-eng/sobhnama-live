@@ -85,7 +85,7 @@ def main():
     build = replace_once(
         build,
         "    gold=dict(p=(number(q['p'])/10 if q and gold_fresh else None),at=gold_source_at,sourceAt=gold_source_at,receivedAt=gold_received,fresh=gold_fresh,series=price_rows(payload('history',{'data':[]})))",
-        "    gold=dict(p=(number(q['p'])/10 if q and gold_fresh else None),at=gold_source_at,sourceAt=gold_source_at,receivedAt=gold_received,fresh=gold_fresh,series=price_rows(payload('history',{'data':[]})))\\n    gold['crossChecks']=nerkhara_gold_checks(payload('nerkhara',{}),src.get('nerkhara',{}).get('receivedAt') or 0)",
+        "    gold=dict(p=(number(q['p'])/10 if q and gold_fresh else None),at=gold_source_at,sourceAt=gold_source_at,receivedAt=gold_received,fresh=gold_fresh,series=price_rows(payload('history',{'data':[]})))\n    gold['crossChecks']=nerkhara_gold_checks(payload('nerkhara',{}),src.get('nerkhara',{}).get('receivedAt') or 0)",
         "attach reference-only NerkhAra gold values",
     )
     build = replace_once(
@@ -134,7 +134,7 @@ def calc(k,x,books,ref_at,samples=None):""",
     )
     server = replace_once(server,
         "    elif key=='events':b.events(d)",
-        "    elif key=='nerkhara':require(isinstance(d,dict) and d.get('api')=='nerkhara/v1' and isinstance(d.get('items'),list))\\n    elif key=='events':b.events(d)",
+        "    elif key=='nerkhara':require(isinstance(d,dict) and d.get('api')=='nerkhara/v1' and isinstance(d.get('items'),list))\n    elif key=='events':b.events(d)",
         "NerkhAra runtime validation",
     )
     server = replace_once(
@@ -244,8 +244,8 @@ def nerkhara_timestamp_ms(value: Any) -> int | None:
     collect_path = RUNTIME / "collect.py"
     collector = collect_path.read_text(encoding="utf-8")
     collector = replace_once(collector,
-        "URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')\\n",
-        "URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')\\nURL['nerkhara']='https://nerkhara.com/api/v1/latest.json'\\n",
+        "URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')\n",
+        "URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')\nURL['nerkhara']='https://nerkhara.com/api/v1/latest.json'\n",
         "NerkhAra free gold cross-check feed")
     collector = replace_once(
         collector,
