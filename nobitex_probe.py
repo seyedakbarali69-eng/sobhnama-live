@@ -60,7 +60,12 @@ def inspect_bundle():
                     if key not in seen:
                         seen.add(key); snippets.append({"term": term, "offset": pos, "context": html[lo:hi]})
                     pos += len(term)
-            print("SOBHNAMA_HTML_AUDIT " + json.dumps({"file": "SobhNama-011.html", "chars": len(html), "snippets": snippets}, ensure_ascii=False), flush=True)
+            tail_hits = []
+            for term in terms + ("score", "status", "errors", "reject", "candidateState", "signalState"):
+                pos = html.rfind(term)
+                if pos >= 0:
+                    tail_hits.append({"term": term, "offset": pos, "context": html[max(0,pos-500):min(len(html),pos+1200)]})
+            print("SOBHNAMA_HTML_AUDIT " + json.dumps({"file": "SobhNama-011.html", "chars": len(html), "snippets": snippets[:12], "last_occurrences": tail_hits}, ensure_ascii=False), flush=True)
             # Inspect optional loose UI files if present.
             for filename in ("ui.js", "tools.js", "sync.js"):
                 try:
