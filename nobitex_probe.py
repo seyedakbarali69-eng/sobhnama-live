@@ -38,8 +38,8 @@ def inspect_bundle():
         with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
             for filename, ranges in {
                 "collect.py": [(1, 82)],
-                "server.py": [(1, 82), (145, 196)],
-                "build.py": [(45, 80), (108, 126)],
+                "server.py": [(82, 144)],
+                "build.py": [(1, 132)],
             }.items():
                 lines = bundle.read(filename).decode("utf-8").splitlines()
                 for lo, hi in ranges:
