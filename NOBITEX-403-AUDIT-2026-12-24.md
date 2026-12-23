@@ -83,3 +83,21 @@ The all-market order-book endpoint is a working alternative for obtaining a non-
 
 ## Next step
 Run repeated, spaced read-only samples from the test service and validate timestamp age, non-empty bid/ask levels, spread, and consistency between the all-market book and market stats. Then inspect the production collector's mapping and freshness logic before proposing a narrowly scoped test-branch app patch. Correct the separate Binance `closeTime` timestamp defect independently. Do not merge to main or deploy production without explicit approval.
+
+
+## Second consecutive read-only sample
+A second deploy of the probe service from the report-only commit reached live; the startup probe generated at `2026-12-23T21:36:50.634686Z`:
+- Direct `/v3/orderbook/USDTIRT`: HTTP 403 (HTML, non-JSON).
+- `/v3/orderbook/all`: HTTP 200, JSON status ok; USDTIRT present with 24 bids and 24 asks. `lastUpdate=1798061805961` ms (2026-12-23 21:36:45.961 UTC); response received at 21:36:48.097 UTC, about 2.1 seconds after book update. Best bid `2913000` Rials and best ask `2914040` Rials.
+- Market stats: HTTP 200, status ok, `usdt-rls` key; bestBuy `2913000`, bestSell `2914040`, latest `2913000`.
+- Trades `/v2/trades/USDTIRT`: HTTP 403 (HTML, non-JSON).
+
+This is a second successful all-market USDTIRT snapshot with non-empty levels and a near-current book timestamp, and the best prices match the stats endpoint. It is still only two close-together startup samples, not a sustained reliability test. No claim is made about continuous availability or trade execution. The probe's response was re-run by redeploying the read-only service; no orders were placed and production remains untouched.
+
+## Revised status
+- All-market USDTIRT order book: verified twice in the test environment, non-empty and near-current at each sample.
+- USDTIRT stats: verified twice and best bid/ask match the all-market order book.
+- Direct USDTIRT order book and trades endpoint: persistent 403 in the observed samples.
+- Production collector patch: not yet made.
+- Binance ticker `closeTime` timestamp defect: still open and independent.
+- Next: inspect compressed application payload and exact collectors/mappings; design a narrow test-branch patch to consume USDTIRT from the all-market response while preserving source timestamp and rejecting stale/empty levels. Then run spaced repeated tests before considering any production change.
