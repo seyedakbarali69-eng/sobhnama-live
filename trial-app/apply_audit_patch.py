@@ -266,7 +266,7 @@ def fetch(key,url,validate=None):
         "collector diagnostic helper insertion")
     collector = replace_once(
         collector,
-        "        if key=='gold':d=d['current']['gold_futures'];assert d.get('ts') and float(d['p'].replace(',',''))>0\n        elif key in ('history','tether'):assert d.get('data') and len(d['data'][0])>=8\n        elif key=='nerkhara':\n            if not isinstance(d,dict) or d.get('api')!='nerkhara/v1' or not isinstance(d.get('items'),list):\n                raise ValueError('NerkhAra payload schema is invalid')\n            if not any(isinstance(x,dict) and x.get('id') in ('gold-18k','gold-mesghal') for x in d['items']):\n                raise ValueError('NerkhAra gold items are missing')\n",
+        "        if key=='gold':d=d['current']['gold_futures'];assert d.get('ts') and float(d['p'].replace(',',''))>0\n        elif key in ('history','tether'):assert d.get('data') and len(d['data'][0])>=8\n",
         """        if key=='gold':
             if not isinstance(d,dict) or not isinstance(d.get('current'),dict) or not isinstance(d['current'].get('gold_futures'),dict):
                 raise ValueError('gold payload missing current.gold_futures object')
@@ -281,6 +281,11 @@ def fetch(key,url,validate=None):
             if not isinstance(rows,list) or not rows:raise LookupError(f'{key} data array is empty or missing')
             if not isinstance(rows[0],list):raise ValueError(f'{key} first data row is not an array')
             if len(rows[0])<8:raise ValueError(f'{key} first data row has {len(rows[0])} fields; expected at least 8')
+        elif key=='nerkhara':
+            if not isinstance(d,dict) or d.get('api')!='nerkhara/v1' or not isinstance(d.get('items'),list):
+                raise ValueError('NerkhAra payload schema is invalid')
+            if not any(isinstance(x,dict) and x.get('id') in ('gold-18k','gold-mesghal') for x in d['items']):
+                raise ValueError('NerkhAra gold items are missing')
 """,
         "collector payload validation diagnostics")
     collector = replace_once(
