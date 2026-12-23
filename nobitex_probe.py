@@ -225,7 +225,7 @@ print("SOBHNAMA_NOBITEX_PROBE " + json.dumps(RESULT, ensure_ascii=False), flush=
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        payload = json.dumps(RESULT, ensure_ascii=False).encode("utf-8")
+        payload = json.dumps({"app_data_audit": APP_DATA_AUDIT, **RESULT}, ensure_ascii=False).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
