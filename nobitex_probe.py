@@ -82,7 +82,7 @@ def probe():
             with urlopen(req, timeout=18) as response:
                 status = response.status
                 response_headers = dict(response.headers.items())
-                body = response.read(20000).decode("utf-8", "replace")
+                body = response.read(5_000_000).decode("utf-8", "replace")
         except HTTPError as exc:
             status = exc.code
             response_headers = dict(exc.headers.items()) if exc.headers else {}
