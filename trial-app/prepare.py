@@ -5,7 +5,7 @@ from zipfile import ZipFile
 import hashlib
 import io
 
-URL = "https://raw.githubusercontent.com/seyedakbarali69-eng/sobhnama-live/audit/candidate-2026-12-23/sobhnama-trial-candidate-2026-12-23.zip"
+URL = "https://raw.githubusercontent.com/seyedakbarali69-eng/sobhnama-live/2558d8dc2c31c5e2c681cdcb45963611893e7913/sobhnama-trial-candidate-2026-12-23.zip"
 EXPECTED_SHA256 = "a863d265dd32c0d3905acbff8bc48013352f7a2b26c67e0301277d7ff484a5c0"
 PREFIX = "sobhnama-trial-candidate-2026-12-23/"
 ROOT_FILES = {
