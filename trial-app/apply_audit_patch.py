@@ -137,7 +137,7 @@ def calc(k,x,books,ref_at,samples=None):""",
     )
     server = replace_once(server,
         "    elif key=='events':b.events(d)",
-        "    elif key=='nerkhara':require(isinstance(d,dict) and d.get('api')=='nerkhara/v1' and isinstance(d.get('items'),list))\n    elif key.startswith('bt/'):require(isinstance(d,list) and len(d)>0 and all(isinstance(x,dict) and b.number(x.get('price'))>0 and b.number(x.get('time')) is not None for x in d))\n    elif key.startswith('t/'):\n        latest=lambda a:max(x['time'] for x in a['trades'])\n        require(latest(d)<=at+60000 and (not old or latest(d)>=latest(old)))\n    elif key.startswith('bt/'):\n        latest=lambda a:max(x['time'] for x in a)\n        require(latest(d)<=at+60000 and (not old or latest(d)>=latest(old)))\n    elif key=='events':b.events(d)",
+        "    elif key=='nerkhara':require(isinstance(d,dict) and d.get('api')=='nerkhara/v1' and isinstance(d.get('items'),list))\n    elif key.startswith('t/'):\n        latest=lambda a:max(x['time'] for x in a['trades'])\n        require(latest(d)<=at+60000 and (not old or latest(d)>=latest(old)))\n    elif key.startswith('bt/'):\n        latest=lambda a:max(x['time'] for x in a)\n        require(isinstance(d,list) and len(d)>0 and latest(d)<=at+60000 and (not old or latest(d)>=latest(old)))\n    elif key=='events':b.events(d)",
         "NerkhAra runtime validation",
     )
     server = replace_once(
@@ -285,6 +285,9 @@ def fetch(key,url,validate=None):
             if not isinstance(rows,list) or not rows:raise LookupError(f'{key} data array is empty or missing')
             if not isinstance(rows[0],list):raise ValueError(f'{key} first data row is not an array')
             if len(rows[0])<8:raise ValueError(f'{key} first data row has {len(rows[0])} fields; expected at least 8')
+        elif key.startswith('bt/'):
+            if not isinstance(d,list) or not d or not all(isinstance(x,dict) and number(x.get('price'))>0 and number(x.get('time')) is not None for x in d):
+                raise ValueError('Binance recent trade payload is invalid')
         elif key=='nerkhara':
             if not isinstance(d,dict) or d.get('api')!='nerkhara/v1' or not isinstance(d.get('items'),list):
                 raise ValueError('NerkhAra payload schema is invalid')
