@@ -123,7 +123,7 @@ def calc(k,x,books,ref_at,samples=None):""",
     )
     server = replace_once(
         server,
-        "def publish():\\n    global cache\\n    data=b.dataset()\\n",
+        "def publish():\n    global cache\n    data=b.dataset()\n",
         """def publish():
     global cache
     data=b.dataset()
