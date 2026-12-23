@@ -101,3 +101,42 @@ This is a second successful all-market USDTIRT snapshot with non-empty levels an
 - Production collector patch: not yet made.
 - Binance ticker `closeTime` timestamp defect: still open and independent.
 - Next: inspect compressed application payload and exact collectors/mappings; design a narrow test-branch patch to consume USDTIRT from the all-market response while preserving source timestamp and rejecting stale/empty levels. Then run spaced repeated tests before considering any production change.
+
+
+## Source-code inspection and test-only validation patch
+After decoding the ZIP payload as data (without importing or executing bundled code), the internal collector and server validators were inspected.
+
+Findings:
+- `collect.py` already configures `book` as `GET /v3/orderbook/all`. The `c/USDTIRT` 403 is from `/market/udf/history?symbol=USDTIRT...` (daily candles), while `t/USDTIRT` is from `/v2/trades/USDTIRT`. These are separate feeds, not the order-book endpoint.
+- `server.py` previously validated the overall order-book payload using the presence/freshness of `BTCIRT.lastUpdate`. For other markets, including `USDTIRT`, it only required a numeric `lastUpdate` and numeric values in any present levels. Empty bid/ask arrays were accepted, and USDTIRT-specific timestamp age was not bounded.
+- `build.py` uses per-market order-book levels to calculate spread/depth; its price field is sourced from Nobitex market stats. The response-receive timestamp and the per-market `lastUpdate` are distinct and must remain distinct.
+- The existing 403s on USDTIRT candle/trade routes remain real independent limitations. No substitute source is silently used for those feeds.
+
+A narrowly scoped test-only runtime patch was added to the launcher on branch `audit-test-2026-12-24`:
+- Require both `BTCIRT` and `USDTIRT` entries in the all-book response.
+- Require the USDTIRT `lastUpdate` to be numeric, not in the future beyond 60 seconds, and no more than 300,000 ms old relative to response receipt.
+- Require non-empty bids and asks, positive numeric price/quantity for each level, and best bid not above best ask.
+- Preserve monotonicity against the prior USDTIRT order-book timestamp.
+- Emit a bounded diagnostic log with response receive time, exchange `lastUpdate`, age, bid/ask counts and best levels.
+
+Test deployment:
+- Branch: `audit-test-2026-12-24`
+- Commit: `fbc2c96153486735c4c6fd4d4fadb0fb5467db9d`
+- Test service: `sobhnama-nobitex-audit-test`
+- Service ID: `srv-dcm3qhhksfps73bvtjh0`
+- Deploy ID: `dep-dcm404on74is73ase5f0`
+- Deploy status: `live`
+- Test URL: https://sobhnama-nobitex-audit-test.onrender.com/
+
+First verified runtime sample after the patch, at `2026-12-23T21:42:06.680839Z`:
+- Response received at `1798062126668` ms.
+- USDTIRT `lastUpdate=1798062124961` ms; measured age 1,707 ms.
+- 24 bid levels and 24 ask levels.
+- Best bid `2,913,000` Rials; best ask `2,914,240` Rials.
+- The validator accepted this sample and the collector logged `ok book`.
+- The same run still logged `failed c/USDTIRT 403` and `failed t/USDTIRT 403`.
+
+Limits:
+- This confirms one successful post-patch sample only; sustained multi-interval freshness and reliability are not yet established.
+- No order was placed. Production branch `main` and production Render service were not changed.
+- Binance `closeTime` misuse remains a separate open defect.
