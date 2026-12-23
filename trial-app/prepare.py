@@ -59,6 +59,16 @@ def main():
         raise SystemExit(f"Missing required runtime files: {sorted(required - set(written))}")
     if not seeds:
         raise SystemExit("No legacy seed snapshots found; cannot safely initialize dashboard state.")
+    # unittest discovery from the parent directory places tests/, not runtime/, on sys.path.
+    quality_test = runtime / "tests" / "test_quality.py"
+    source = quality_test.read_text(encoding="utf-8")
+    if "sys.path.insert(0, str(Path(__file__).resolve().parents[1]))" not in source:
+        source = source.replace(
+            "import unittest\n",
+            "import unittest\nimport sys\nfrom pathlib import Path\nsys.path.insert(0, str(Path(__file__).resolve().parents[1]))\n",
+            1,
+        )
+        quality_test.write_text(source, encoding="utf-8")
     print(f"Verified SHA-256 {actual}; extracted {len(written)} files and {len(seeds)} explicitly stale seed snapshots into {runtime}.", flush=True)
 
 if __name__ == "__main__":
