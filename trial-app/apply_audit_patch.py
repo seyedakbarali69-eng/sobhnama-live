@@ -140,7 +140,7 @@ def gold_source_timestamp_ms(value: Any) -> int | None:
     collector = collect_path.read_text(encoding="utf-8")
     collector = replace_once(
         collector,
-        "def fetch(key,url,validate=None):\\n",
+        "def fetch(key,url,validate=None):\n",
         """def failure_detail(error):
     # Bound diagnostics; never dump a full provider response into logs.
     code=getattr(error,'code',None)
@@ -157,7 +157,7 @@ def fetch(key,url,validate=None):
         "collector diagnostic helper insertion")
     collector = replace_once(
         collector,
-        "        if key=='gold':d=d['current']['gold_futures'];assert d.get('ts') and float(d['p'].replace(',',''))>0\\n        elif key in ('history','tether'):assert d.get('data') and len(d['data'][0])>=8\\n",
+        "        if key=='gold':d=d['current']['gold_futures'];assert d.get('ts') and float(d['p'].replace(',',''))>0\n        elif key in ('history','tether'):assert d.get('data') and len(d['data'][0])>=8\n",
         """        if key=='gold':
             if not isinstance(d,dict) or not isinstance(d.get('current'),dict) or not isinstance(d['current'].get('gold_futures'),dict):
                 raise ValueError('gold payload missing current.gold_futures object')
