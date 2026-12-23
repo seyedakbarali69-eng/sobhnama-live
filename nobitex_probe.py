@@ -3,6 +3,7 @@
 import ast
 import gzip
 import base64
+from collections import Counter
 import io
 import json
 import os
@@ -175,6 +176,21 @@ def probe_app_data():
         item["market_count"] = len(markets)
         item["error_market_count"] = sum(bool(m.get("errors")) for m in markets)
         item["reject_market_count"] = sum(bool(m.get("reject")) for m in markets)
+        def reason_text(value):
+            if isinstance(value, str):
+                return value[:220]
+            if isinstance(value, dict):
+                return json.dumps(value, ensure_ascii=False, sort_keys=True)[:220]
+            return str(value)[:220]
+        error_reasons = Counter(reason_text(reason) for market in markets for reason in (market.get("errors") or []))
+        reject_reasons = Counter(reason_text(reason) for market in markets for reason in (market.get("reject") or []))
+        item["top_error_reasons"] = error_reasons.most_common(12)
+        item["top_reject_reasons"] = reject_reasons.most_common(12)
+        item["sample_error_markets"] = [
+            {"symbol": market.get("symbol") or market.get("s") or market.get("id"),
+             "errors": [reason_text(reason) for reason in (market.get("errors") or [])[:3]]}
+            for market in markets if market.get("errors")
+        ][:8]
         item["source_times"] = {
             k: {"at": v.get("at"), "url_host": (v.get("url", "").split("/")[2] if "://" in v.get("url", "") else None)}
             for k, v in (data.get("src") or {}).items()
