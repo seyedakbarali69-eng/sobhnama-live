@@ -141,3 +141,37 @@
 - آزمون مستقیم نوبیتکس: direct book/trades برای USDTIRT همچنان 403/HTML؛ all-book و stats هر دو 200 و بهترین قیمت‌ها منطبق. اسپرد نمایشی ۰٫۰۴۳۶٪.
 - **قدم بعدی:** ثبت تشخیصی محدود و بدون بدنهٔ معاملات برای HTTP status، content type و نتیجهٔ اعتبارسنجی روی چند بازار نقدشوندهٔ IRT و USDT؛ تفکیک 403، پاسخ خالی، ناسازگاری ساختار و تأخیر صف. فیلترها فعلاً تغییر نکنند.
 - main و production بدون تغییر؛ سفارش واقعی ثبت نشده و سیگنال صادر نمی‌شود.
+
+
+## Six-market trades and daily-candle probe (2026-12-24)
+
+The isolated read-only probe was extended to test BTCIRT, ETHIRT, LTCIRT, BTCUSDT, ETHUSDT and LTCUSDT separately for `/v2/trades/{symbol}` and daily UDF candles. Commit `e93ba5b3465b304e672c66a20d0ec30800b5ca65`; Render deploy `dep-dcm4iboae00c73c422qg` reached `live` (finished 2026-12-23T22:21:27.340Z).
+
+Probe output was generated at `2026-12-23T22:21:25.205521Z`. All six trade requests returned HTTP 200, JSON `status=ok`, and 20 trades each. Latest trade timestamps were:
+- BTCIRT: 2026-12-23T22:21:06.668Z
+- ETHIRT: 2026-12-23T22:21:03.984Z
+- LTCIRT: 2026-12-23T22:20:50.167Z
+- BTCUSDT: 2026-12-23T22:21:06.674Z
+- ETHUSDT: 2026-12-23T22:21:03.409Z
+- LTCUSDT: 2026-12-23T22:20:50.157Z
+
+All six daily-candle requests returned HTTP 200 with UDF `s=ok`; each had 112 time, close and volume values, with equal array lengths. Last candle timestamp for each was `2026-12-23T20:30:00Z`. Equal lengths and successful status do not alone prove monotonicity, uniqueness, continuity, positive closes or nonnegative volumes; those still require validation against the full arrays.
+
+The same probe rechecked USDTIRT:
+- Direct `/v3/orderbook/USDTIRT`: HTTP 403, HTML, non-JSON.
+- Direct `/v2/trades/USDTIRT`: HTTP 403, HTML, non-JSON.
+- `/v3/orderbook/all`: HTTP 200 JSON; USDTIRT present with 24 bids and 24 asks. `lastUpdate=2026-12-23T22:21:05.961Z`; response received at `22:21:07.524789Z` (about 1.56 seconds after update). Best bid 2,913,000 Rial; best ask 2,913,970 Rial.
+- Market stats: HTTP 200 JSON; bestBuy 2,913,000 Rial, bestSell 2,917,000 Rial, latest 2,913,000 Rial. Best bid matches the all-book, but best ask differs by 3,030 Rial. Therefore stats/book full top-of-book consistency did **not** pass in this sample. Stats response has no independent exchange timestamp in the returned fields.
+
+The app-data audit in this run returned HTTP 200, gzip and valid JSON; payload was made at `2026-12-23T22:21:03.005Z`, received at `22:21:04.703Z`, with 500 world entries and 503 market entries. It reported 486 markets with data errors and 480 with analytical rejects; these counts may overlap. The most frequent errors were missing timestamped trades (486) and missing candles (430). These aggregate counters are not proof that all markets are blocked: the collector uses rotating market coverage, and the six explicitly probed symbols demonstrate successful trade/candle responses in this one run.
+
+### Interpretation and limits
+This sample rules out a blanket outage of Nobitex trades and daily-candle endpoints for the six tested symbols at the recorded time. It does not establish that all symbols work, that the app's rotating scheduler successfully ingests these responses, or that the data remain reliable over time. The USDTIRT direct trades/book 403 remains symbol/route-specific in the tested calls; the all-book route provides a usable USDTIRT book snapshot in this sample, but stats ask-price disagreement must be resolved before using stats and book interchangeably. No claim is made about the cause of the 403 responses.
+
+### Next steps
+1. Repeat spaced probes across the six symbols and compare endpoint status, last-trade age and candle-array integrity.
+2. Inspect the all-book/stats ask mismatch over repeated snapshots; do not silently select one source or label the stats value as the book ask.
+3. Compare direct probe success with the app's rotating collector logs and per-market snapshots to determine whether the large missing-trades/candles counters are mainly rotation timing, symbol-specific failures, parser/validation rejection, or scheduler ingestion.
+4. Keep USDTIRT out of altcoin candidate ranking unless its role is explicitly separated as an FX/reference market. Keep the Binance `closeTime` defect, stale gold quote and strategy/backtest validation as independent open issues.
+
+No production branch, production Render service, trading account or order was changed. No trading signal is authorized by this diagnostic sample.
