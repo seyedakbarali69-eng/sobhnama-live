@@ -72,7 +72,7 @@ def main():
     build = build_path.read_text(encoding="utf-8")
     build = replace_once(build,
         "from quality import GLOBAL_MAX_AGE_MS,source_timestamp_ms,is_fresh",
-        "from quality import GLOBAL_MAX_AGE_MS,GOLD_MAX_AGE_MS,source_timestamp_ms,gold_source_timestamp_ms,is_fresh",
+        "from quality import GLOBAL_MAX_AGE_MS,GOLD_MAX_AGE_MS,source_timestamp_ms,gold_source_timestamp_ms,nerkhara_timestamp_ms,is_fresh",
         "build.py import")
     build = replace_once(build,
         "src={k:dict(at=v.get('receivedAt',v['at']),receivedAt=v.get('receivedAt',v['at']),url=v['url']) if v else dict(at=None,receivedAt=None,url=URL[k]) for k,v in feeds.items()}",
@@ -82,6 +82,18 @@ def main():
         "    gold=dict(p=number(q['p'])/10 if q else None,at=int(datetime.fromisoformat(q['ts']).replace(tzinfo=TZ).timestamp()*1000) if q else None,series=price_rows(payload('history',{'data':[]})))",
         "    gold_source_at=gold_source_timestamp_ms(q.get('ts')) if q else None\n    gold_received=src['gold']['receivedAt'] or 0\n    gold_fresh=is_fresh(gold_source_at,gold_received,GOLD_MAX_AGE_MS)\n    gold=dict(p=(number(q['p'])/10 if q and gold_fresh else None),at=gold_source_at,sourceAt=gold_source_at,receivedAt=gold_received,fresh=gold_fresh,series=price_rows(payload('history',{'data':[]})))",
         "TGJU source timestamp and freshness gate")
+    build = replace_once(
+        build,
+        "    gold=dict(p=(number(q['p'])/10 if q and gold_fresh else None),at=gold_source_at,sourceAt=gold_source_at,receivedAt=gold_received,fresh=gold_fresh,series=price_rows(payload('history',{'data':[]})))",
+        "    gold=dict(p=(number(q['p'])/10 if q and gold_fresh else None),at=gold_source_at,sourceAt=gold_source_at,receivedAt=gold_received,fresh=gold_fresh,series=price_rows(payload('history',{'data':[]})))\\n    gold['crossChecks']=nerkhara_gold_checks(payload('nerkhara',{}),src.get('nerkhara',{}).get('receivedAt') or 0)",
+        "attach reference-only NerkhAra gold values",
+    )
+    build = replace_once(
+        build,
+        "def calc(k,x,books,ref_at,samples=None):",
+        "def nerkhara_gold_checks(payload, received_at_ms):\n    \"\"\"Reference-only NerkhAra cross-check; never treat it as an executable quote.\"\"\"\n    items=payload.get('items',[]) if isinstance(payload,dict) else []\n    indexed={x.get('id'):x for x in items if isinstance(x,dict)}\n    result={}\n    for key in ('gold-18k','gold-mesghal'):\n        item=indexed.get(key) or {}\n        source_at=nerkhara_timestamp_ms(item.get('updated_utc'))\n        price=number(item.get('price'))\n        fresh=bool(\n            item.get('unit')=='IRT' and item.get('stale') is False and\n            price is not None and price>0 and\n            is_fresh(source_at,received_at_ms,15*60*1000)\n        )\n        result[key]=dict(\n            p=price if fresh else None,at=source_at,sourceAt=source_at,\n            receivedAt=received_at_ms,fresh=fresh,providerStale=item.get('stale'),\n            unit=item.get('unit'),method=item.get('method'),sources=item.get('sources'),\n            providerSpreadPct=item.get('spread_pct'),tradable=False,\n            quoteType='reference-only; no buy/sell quote'\n        )\n    return result\n\n" + "def calc(k,x,books,ref_at,samples=None):",
+        "NerkhAra gold reference helper",
+    )
     build = replace_once(
         build,
         "def calc(k,x,books,ref_at,samples=None):",
@@ -115,6 +127,16 @@ def calc(k,x,books,ref_at,samples=None):""",
     # USDTIRT is an FX reference, not a tradable asset for UDF candle rotation.
     server_path = RUNTIME / "server.py"
     server = server_path.read_text(encoding="utf-8")
+    server = replace_once(server,
+        "periods={'stats':60,'book':60,'world':300,'binance':120,'gold':120,'history':3600,'tether':3600,'events':21600}",
+        "periods={'stats':60,'book':60,'world':300,'binance':120,'gold':120,'history':3600,'tether':3600,'nerkhara':600,'events':21600}",
+        "NerkhAra 10-minute polling schedule",
+    )
+    server = replace_once(server,
+        "    elif key=='events':b.events(d)",
+        "    elif key=='nerkhara':require(isinstance(d,dict) and d.get('api')=='nerkhara/v1' and isinstance(d.get('items'),list))\\n    elif key=='events':b.events(d)",
+        "NerkhAra runtime validation",
+    )
     server = replace_once(
         server,
         "def tradable(markets):\n    # Unpriced symbols remain visible; don't spend history slots on them.\n    return [k for k,x in markets.items() if (b.number(x.get('latest')) or 0)>0]",
@@ -144,11 +166,12 @@ def calc(k,x,books,ref_at,samples=None):""",
             err_counts[error]=err_counts.get(error,0)+1
     audit={
         'made':data.get('made'),
-        'sources':{k:{'receivedAt':v.get('receivedAt',v.get('at')),'sourceAt':v.get('sourceAt')} for k,v in sources.items() if k in ('stats','book','world','binance','gold','history','tether')},
+        'sources':{k:{'receivedAt':v.get('receivedAt',v.get('at')),'sourceAt':v.get('sourceAt')} for k,v in sources.items() if k in ('stats','book','world','binance','gold','history','tether','nerkhara')},
         'world':{'count':len(world),'freshCount':sum(1 for x in world if x.get('fresh') is True),
                  'btc':{k:btc.get(k) for k in ('sourceAt','receivedAt','fresh','lastTradeAt','tradeTimeVerified','priceSource')}},
         'binance':data.get('binance'),
-        'gold':{k:(data.get('gold') or {}).get(k) for k in ('at','sourceAt','receivedAt','fresh')},
+        'gold':{k:(data.get('gold') or {}).get(k) for k in ('at','sourceAt','receivedAt','fresh'),
+                'crossChecks':{k:{'sourceAt':v.get('sourceAt'),'receivedAt':v.get('receivedAt'),'fresh':v.get('fresh'),'providerStale':v.get('providerStale'),'unit':v.get('unit'),'hasPrice':v.get('p') is not None,'tradable':v.get('tradable')} for k,v in ((data.get('gold') or {}).get('crossChecks') or {}).items()}},
         'nobitex':{'marketCount':len(markets),
                    'priceReadyCount':sum(1 for x in markets if x.get('p') is not None and x.get('stamp') is not None),
                    'tradeTimeCount':sum(1 for x in markets if x.get('stamp') is not None),
@@ -187,6 +210,22 @@ def gold_source_timestamp_ms(value: Any) -> int | None:
     except (TypeError, ValueError, OverflowError, OSError):
         return None
 '''
+    quality += '''
+
+from datetime import timezone
+
+def nerkhara_timestamp_ms(value: Any) -> int | None:
+    """Parse NerkhAra *_utc timestamps; naive ISO strings are explicitly UTC."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return int(parsed.timestamp() * 1000)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+'''
     quality_path.write_text(quality, encoding="utf-8")
 
     tests_path = RUNTIME / "tests" / "test_quality.py"
@@ -204,6 +243,10 @@ def gold_source_timestamp_ms(value: Any) -> int | None:
     server_tests_path.write_text(server_tests, encoding="utf-8")
     collect_path = RUNTIME / "collect.py"
     collector = collect_path.read_text(encoding="utf-8")
+    collector = replace_once(collector,
+        "URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')\\n",
+        "URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')\\nURL['nerkhara']='https://nerkhara.com/api/v1/latest.json'\\n",
+        "NerkhAra free gold cross-check feed")
     collector = replace_once(
         collector,
         "def fetch(key,url,validate=None):\n",
@@ -223,7 +266,7 @@ def fetch(key,url,validate=None):
         "collector diagnostic helper insertion")
     collector = replace_once(
         collector,
-        "        if key=='gold':d=d['current']['gold_futures'];assert d.get('ts') and float(d['p'].replace(',',''))>0\n        elif key in ('history','tether'):assert d.get('data') and len(d['data'][0])>=8\n",
+        "        if key=='gold':d=d['current']['gold_futures'];assert d.get('ts') and float(d['p'].replace(',',''))>0\n        elif key in ('history','tether'):assert d.get('data') and len(d['data'][0])>=8\n        elif key=='nerkhara':\n            if not isinstance(d,dict) or d.get('api')!='nerkhara/v1' or not isinstance(d.get('items'),list):\n                raise ValueError('NerkhAra payload schema is invalid')\n            if not any(isinstance(x,dict) and x.get('id') in ('gold-18k','gold-mesghal') for x in d['items']):\n                raise ValueError('NerkhAra gold items are missing')\n",
         """        if key=='gold':
             if not isinstance(d,dict) or not isinstance(d.get('current'),dict) or not isinstance(d['current'].get('gold_futures'),dict):
                 raise ValueError('gold payload missing current.gold_futures object')
@@ -273,6 +316,7 @@ if __name__ == '__main__':
     unittest.main()
 '''
     (RUNTIME / "tests" / "test_collect_diagnostics.py").write_text(diagnostic_tests, encoding="utf-8")
+    (RUNTIME / "tests" / "test_nerkhara_gold.py").write_text("import sys\nimport unittest\nfrom pathlib import Path\nsys.path.insert(0, str(Path(__file__).resolve().parents[1]))\nimport build\nfrom quality import nerkhara_timestamp_ms\n\nclass NerkharaGoldCrossCheckTests(unittest.TestCase):\n    def setUp(self):\n        self.received = 1798027500000\n\n    def item(self, **overrides):\n        row = {\n            'id': 'gold-mesghal', 'unit': 'IRT', 'price': 123456.0,\n            'updated_utc': '2026-12-23T12:00:00', 'stale': False,\n            'method': 'average', 'sources': 2, 'spread_pct': 0.3,\n        }\n        row.update(overrides)\n        return row\n\n    def test_naive_utc_timestamp_is_parsed_as_utc(self):\n        self.assertEqual(nerkhara_timestamp_ms('2026-12-23T12:00:00'), 1798027200000)\n\n    def test_fresh_melted_gold_is_reference_only(self):\n        result = build.nerkhara_gold_checks({'items': [self.item()]}, self.received)['gold-mesghal']\n        self.assertTrue(result['fresh'])\n        self.assertEqual(result['p'], 123456.0)\n        self.assertFalse(result['tradable'])\n        self.assertEqual(result['unit'], 'IRT')\n\n    def test_provider_stale_item_is_rejected(self):\n        result = build.nerkhara_gold_checks({'items': [self.item(stale=True)]}, self.received)['gold-mesghal']\n        self.assertFalse(result['fresh'])\n        self.assertIsNone(result['p'])\n\n    def test_missing_source_time_is_not_replaced_by_receive_time(self):\n        result = build.nerkhara_gold_checks({'items': [self.item(updated_utc=None)]}, self.received)['gold-mesghal']\n        self.assertFalse(result['fresh'])\n        self.assertIsNone(result['p'])\n\n    def test_non_irt_unit_is_rejected(self):\n        result = build.nerkhara_gold_checks({'items': [self.item(unit='USD')]}, self.received)['gold-mesghal']\n        self.assertFalse(result['fresh'])\n        self.assertIsNone(result['p'])\n\nif __name__ == '__main__':\n    unittest.main()\n", encoding="utf-8")
     (RUNTIME / "tests" / "test_rotation.py").write_text("import sys\nimport unittest\nfrom pathlib import Path\nfrom datetime import datetime\nfrom unittest.mock import patch\nsys.path.insert(0,str(Path(__file__).resolve().parents[1]))\nimport server\n\nclass RotationTests(unittest.TestCase):\n    def setUp(self):\n        self.now=2_000_000.0\n        self.mid=datetime(2026,12,23)\n        self.rotation=server.Rotation()\n\n    def test_requests_trade_before_candle(self):\n        with patch.object(server.b,'get',return_value=None), patch.object(server.time,'time',return_value=self.now):\n            self.assertEqual(self.rotation.select(['BTCIRT'],self.mid,self.now),'t/BTCIRT')\n\n    def test_requests_candle_after_fresh_trade_exists(self):\n        trade={'at':int(self.now*1000),'d':{'trades':[{'time':int(self.now*1000)-1000,'price':'100'}]}}\n        def fake_get(key):\n            return trade if key=='t/BTCIRT' else None\n        with patch.object(server.b,'get',side_effect=fake_get), patch.object(server.time,'time',return_value=self.now):\n            self.assertEqual(self.rotation.select(['BTCIRT'],self.mid,self.now),'c/BTCIRT')\n\n    def test_six_minute_old_trade_is_still_usable_for_candle_rotation(self):\n        trade={'at':int(self.now*1000-360000),'d':{'trades':[{'time':int(self.now*1000-361000),'price':'100'}]}}\n        with patch.object(server.b,'get',return_value=trade), patch.object(server.time,'time',return_value=self.now):\n            self.assertEqual(self.rotation.select(['BTCIRT'],self.mid,self.now),'c/BTCIRT')\n\n    def test_hot_queue_does_not_spend_first_slot_on_low_priority_pair(self):\n        markets=['BTCIRT','ETHIRT','XRPIRT','DOGEIRT','LOWIRT']\n        with patch.object(server.b,'get',return_value=None), patch.object(server.time,'time',return_value=self.now):\n            self.assertEqual(self.rotation.select(markets,self.mid,self.now),'t/BTCIRT')\n\nif __name__=='__main__':unittest.main()\n", encoding="utf-8")
     (RUNTIME / "tests" / "test_fresh_trade.py").write_text("import sys\nimport unittest\nfrom pathlib import Path\nsys.path.insert(0,str(Path(__file__).resolve().parents[1]))\nfrom build import fresh_trade\n\nclass FreshTradeTests(unittest.TestCase):\n    def test_fresh_timestamped_trade_is_accepted(self):\n        self.assertEqual(fresh_trade({'price':'290000','time':950000},1000000),(290000.0,950000))\n    def test_stale_trade_is_rejected(self):\n        self.assertEqual(fresh_trade({'price':'290000','time':1},2000001),(None,None))\n    def test_missing_timestamp_is_rejected(self):\n        self.assertEqual(fresh_trade({'price':'290000'},1000000),(None,None))\n    def test_future_timestamp_is_rejected(self):\n        self.assertEqual(fresh_trade({'price':'290000','time':1000001},1000000),(None,None))\n    def test_invalid_price_is_rejected(self):\n        self.assertEqual(fresh_trade({'price':'0','time':950000},1000000),(None,None))\n\nif __name__=='__main__':unittest.main()\n", encoding="utf-8")
     print("Applied hash-verified audit patch: source timestamp gates, USDTIRT FX-only exclusion, and bounded collector diagnostics with regression tests.", flush=True)
