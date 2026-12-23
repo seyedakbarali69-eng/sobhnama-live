@@ -398,3 +398,33 @@ Deploy `dep-dcm4gsbtqb8s73eg1okg` reached `live` at `22:17:50.936Z`. The new end
 
 ### Interpretation and next diagnostic
 The dominant blocker is now clearer: nearly all market rows lack accepted timestamped-trade evidence, and most also lack accepted candle data. Do not relax filters to hide these errors. Next inspect the exact data-collection code path and source responses for trades/candles, separately classify HTTP failures vs empty payloads vs parser/symbol/timestamp rejection, then test a small representative set of symbols. No signal is justified from this payload. No production change or live order.
+
+
+## Collector source-path review and fifth snapshot (2026-12-23 22:19:18–22:19:27 UTC)
+
+The probe deployment `dep-dcm4hk6q1p3s73ee48a0` reached `live` at `22:19:29.525Z`. The read-only source inspection confirms the following behavior in the bundled application:
+
+- `collect.fetch()` stores a trade snapshot only when the response has a non-empty `trades` array and the first trade has a `time` field. For candles, it requires `s == "ok"`, a non-empty close array, and matching close/time lengths; the later validator additionally checks volume/close/time lengths, ordered unique timestamps, positive closes, and non-negative volumes.
+- The market history scheduler selects one market endpoint at a time, about every 10 seconds. Four of five slots prioritize the first 120 markets sorted by 24-hour turnover; one of five slots rotates across the full market set for candle coverage. Candle retries are delayed for an hour after a failed/missing daily candle.
+- This design intentionally does not refresh every one of 503 markets simultaneously. Consequently, the point-in-time missing-trade/candle counts reflect both collection coverage and actual endpoint/validation failures. The counts alone do not establish that every affected symbol endpoint is blocked.
+- The collector uses Nobitex `/v2/trades/{symbol}` for trade history and `/market/udf/history?...resolution=D` for daily candles. Its generic failure log records only a code or exception class, not response body or detailed reason. This limits root-cause diagnosis.
+- Separate direct probe requests to `/v2/trades/USDTIRT` still return HTTP 403/HTML. This is confirmed for that route/symbol only; the status of all other trade symbols is not established.
+- The app uses `/v3/orderbook/all` for aggregate order books and `/market/stats` for stats. Those were successful in the recent probe.
+
+### Fifth point-in-time app payload
+- `/data` request `22:19:22.081791Z`, received `22:19:22.279125Z`; HTTP 200 gzip JSON, 217,095 compressed bytes / 699,205 decompressed; payload `made_at_utc=22:19:18.304Z`.
+- 503 markets; 488 with data errors; 479 with analytical rejects.
+- Error counts: no timestamped trade 488; candle not received 438; turnover unknown/zero 19; invalid two-sided book 12; invalid price 7.
+- Reject labels: spread 411; turnover 388; depth 377; trend 41; relative volume 25.
+- The counts changed slightly from the previous snapshot (490/445 to 488/438), consistent with a rotating, evolving cache; this does not yet prove recovery.
+- Source retrieval timestamps: stats `22:18:19.894Z`; book `22:18:34.537Z`; gold fetch `22:18:53.385Z`; Binance `22:17:20.544Z`; world `22:14:41.266Z`; events `22:04:40.065Z`; history `22:04:59.894Z`; tether `22:05:07.171Z`.
+- Despite recent gold fetch time, the underlying quote timestamp remains `gold_at=2026-12-21T20:30:00Z`, about 49 hours old. This is a stale quote, not a live gold price.
+
+### Fifth direct Nobitex probe
+- Direct orderbook USDTIRT: HTTP 403/HTML; direct trades USDTIRT: HTTP 403/HTML.
+- Aggregate orderbook: HTTP 200/JSON; USDTIRT present, 24 bids and asks; `lastUpdate` around `22:19:23.961Z`, response received `22:19:25.370Z`. Best bid/ask 2,913,000 / 2,914,270 Rial, quantities 444.47 / 1.33.
+- Stats HTTP 200/JSON; bestBuy/bestSell/latest matched those book values.
+- Indicative top-of-book spread about 0.0436%; not execution cost or fill assurance.
+
+### Next diagnostic
+Do not loosen eligibility criteria yet. Add narrowly scoped diagnostics in the test branch to record per-symbol trade/candle HTTP status, content type, response validation outcome (without storing secrets or full trade bodies), then sample a small set of liquid pairs across both IRT and USDT quotes. This will distinguish access denial from empty results, schema mismatch, and incomplete scheduler coverage. No production change or order.
