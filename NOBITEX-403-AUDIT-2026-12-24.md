@@ -183,3 +183,23 @@ Still open:
 - Keep Binance `closeTime` misuse as a separate defect; do not mix it into this Nobitex finding.
 
 No production branch, production Render service, trading account, or order was changed.
+
+
+## Corrected source findings: calculation errors and bundle layout (2026-12-24)
+
+The read-only extraction of `build.py` confirms that the prior interpretation of trades as wholly optional was incomplete and is corrected here:
+
+- `calc()` appends `معامله زمان‌دار نداریم` when either the latest trade price or its trade timestamp is absent.
+- It appends `زمان دفتر یا معامله خارج از بازه` when the book timestamp or (when present) trade timestamp is outside the configured 30-minute age window, with a 60-second future tolerance.
+- Missing candles, price/candle scale mismatch, or failure to provide 21 consecutive daily rows through yesterday are also explicit errors.
+- A complete candle history computes weekly return, MA7/MA20 and volume ratio; trend and volume-ratio failures are recorded separately in `reject`, while missing/incomplete inputs are recorded in `errors`.
+- The visible calculation returns both `errors` and `reject`; the final UI mapping from these arrays to candidate/strong/watch/no-signal states has not yet been verified.
+
+The extracted ZIP contains a prebuilt `SobhNama-011.html`, collector/server/build Python files, and snapshots. It does not contain the loose `template.html`, `ui.js`, `tools.js`, or `sync.js` files referenced by `build.py`. Therefore, the deployed launcher appears to rely on the prebuilt HTML; the extracted `build.py` cannot be assumed to rebuild the UI from the archive as currently packaged. This packaging mismatch needs explicit review before any future rebuild.
+
+A read-only audit extension was committed to the test branch to inspect the prebuilt HTML for UI eligibility mapping:
+- Probe commit: `ca06d8d1a030fc208123f3d12ea454c087ce887a`
+- Render deploy: `dep-dcm45m2jnfac73eb214g`
+- At the latest status query, this deploy was still `update_in_progress`; no HTML audit output has yet been confirmed.
+
+No production branch or production Render service was changed. No orders were placed. These findings do not establish trading readiness or authorize a signal.
