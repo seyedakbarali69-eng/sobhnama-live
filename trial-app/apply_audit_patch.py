@@ -344,22 +344,22 @@ if __name__ == '__main__':
     )
     html = replace_once(html,
         "gold:'نرخ آب‌شده',history:'تاریخچهٔ آب‌شده'",
-        "gold:'نرخ آب‌شده',nerkhara:'نرخ‌آرا · مرجع کمکی طلا',history:'تاریخچهٔ آب‌شده'",
+        "gold:'نرخ آب‌شده',nerkhara:'نرخ‌آرا · مرجع کمکی طلا','bt/BTCUSDT':'Binance · معامله BTC/USDT','bt/ETHUSDT':'Binance · معامله ETH/USDT','bt/SOLUSDT':'Binance · معامله SOL/USDT','bt/BNBUSDT':'Binance · معامله BNB/USDT','bt/XRPUSDT':'Binance · معامله XRP/USDT',history:'تاریخچهٔ آب‌شده'",
         "NerkhAra source label",
     )
     html = replace_once(html,
         "if(Object.hasOwn(worldPages,k)){const n=W.filter(x=>x.group===k&&worldFresh(x)).length;return n?'پاسخ دریافت شد · '+fa(n)+' نرخ منبع تازه':'زمان منبع نرخ‌ها قدیمی/نامعلوم'}",
-        "if(Object.hasOwn(worldPages,k)){const n=W.filter(x=>x.group===k&&worldFresh(x)).length;return n?'پاسخ دریافت شد · '+fa(n)+' نرخ منبع تازه':'زمان منبع نرخ‌ها قدیمی/نامعلوم'}if(k==='nerkhara'){const n=Object.values(G.crossChecks||{}).filter(x=>x?.fresh&&ok(x.p)).length;return n?'پاسخ دریافت شد · '+fa(n)+' نرخ مرجع تازه':'زمان نرخ‌های مرجع قدیمی/نامعلوم'}",
+        "if(Object.hasOwn(worldPages,k)){const n=W.filter(x=>x.group===k&&worldFresh(x)).length;return n?'پاسخ دریافت شد · '+fa(n)+' نرخ منبع تازه':'زمان منبع نرخ‌ها قدیمی/نامعلوم'}if(k==='nerkhara'){const n=Object.values(G.crossChecks||{}).filter(x=>x?.fresh&&ok(x.p)).length;return n?'پاسخ دریافت شد · '+fa(n)+' نرخ مرجع تازه':'زمان نرخ‌های مرجع قدیمی/نامعلوم'}if(k.startsWith('bt/')){const q=D.binance?.coreTrades?.[k.slice(3)];return q?.tradeTimeVerified?'زمان آخرین معاملهٔ تأییدشده':'زمان آخرین معامله تازه تأیید نشده'}",
         "NerkhAra health display",
     )
     html = replace_once(html,
         "if(k==='gold')return goldStamp()+' · '+fresh(G.at);",
-        "if(k==='gold')return goldStamp()+' · '+fresh(G.at);if(k==='nerkhara'){const q=G.crossChecks?.['gold-mesghal'];return q?.sourceAt?'آب‌شده: '+fmt(q.sourceAt)+' · دریافت: '+fmt(q.receivedAt):'زمان نرخ مرجع نامعلوم'}",
+        "if(k==='gold')return goldStamp()+' · '+fresh(G.at);if(k==='nerkhara'){const q=G.crossChecks?.['gold-mesghal'];return q?.sourceAt?'آب‌شده: '+fmt(q.sourceAt)+' · دریافت: '+fmt(q.receivedAt):'زمان نرخ مرجع نامعلوم'}if(k.startsWith('bt/')){const q=D.binance?.coreTrades?.[k.slice(3)];return q?.lastTradeAt?'آخرین معامله: '+fmt(q.lastTradeAt)+' · دریافت: '+fmt(q.receivedAt):'زمان آخرین معامله نامعلوم'}",
         "NerkhAra source timestamp display",
     )
     html = replace_once(html,
         "و طلا را هر دو دقیقه دریافت می‌کند.",
-        "و TGJU را هر دو دقیقه و نرخ‌آرا را هر ۱۰ دقیقه فقط برای مقایسه دریافت می‌کند.",
+        "و TGJU را هر دو دقیقه، نرخ‌آرا را هر ۱۰ دقیقه فقط برای مقایسه، و آخرین معاملهٔ پنج جفت منتخب Binance را هر دقیقه جداگانه دریافت می‌کند.",
         "NerkhAra polling disclosure",
     )
     html_path.write_text(html, encoding="utf-8")
