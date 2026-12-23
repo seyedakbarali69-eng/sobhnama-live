@@ -88,6 +88,17 @@ def main():
         "TGJU source timestamp and freshness gate")
     build_path.write_text(build, encoding="utf-8")
 
+    # USDTIRT is an FX reference, not a tradable asset for UDF candle rotation.
+    server_path = RUNTIME / "server.py"
+    server = server_path.read_text(encoding="utf-8")
+    server = replace_once(
+        server,
+        "def tradable(markets):\\n    # Unpriced symbols remain visible; don't spend history slots on them.\\n    return [k for k,x in markets.items() if (b.number(x.get('latest')) or 0)>0]",
+        "def tradable(markets):\\n    # USDTIRT is the local FX conversion reference, not an asset to rank;\\n    # Nobitex UDF candle history returns HTTP 403 for this pair.\\n    # Keep it in stats/order-book calculations, but never request its candles/trades.\\n    return [k for k,x in markets.items() if k != 'USDTIRT' and (b.number(x.get('latest')) or 0)>0]",
+        "USDTIRT candle/trade exclusion",
+    )
+    server_path.write_text(server, encoding="utf-8")
+
     quality_path = RUNTIME / "quality.py"
     quality = quality_path.read_text(encoding="utf-8")
     quality = replace_once(quality, "from datetime import datetime\n",
@@ -115,6 +126,16 @@ def gold_source_timestamp_ms(value: Any) -> int | None:
     tests_path = RUNTIME / "tests" / "test_quality.py"
     tests_path.parent.mkdir(parents=True, exist_ok=True)
     tests_path.write_text(TESTS, encoding="utf-8")
+    server_tests_path = RUNTIME / "tests" / "test_server_validate.py"
+    server_tests = server_tests_path.read_text(encoding="utf-8")
+    anchor = "\\n\\nif __name__ == '__main__':\\n    unittest.main()"
+    server_tests = replace_once(
+        server_tests,
+        anchor,
+        "\\n\\n    def test_tradable_excludes_usdtirt_fx_reference(self):\\n        markets = {\\n            'USDTIRT': {'latest': '500000'},\\n            'BTCIRT': {'latest': '3000000000'},\\n            'ETHUSDT': {'latest': '2000'},\\n            'ZEROUSDT': {'latest': '0'},\\n        }\\n        self.assertEqual(server.tradable(markets), ['BTCIRT', 'ETHUSDT'])\\n" + anchor,
+        "USDTIRT regression test insertion",
+    )
+    server_tests_path.write_text(server_tests, encoding="utf-8")
     print("Applied hash-verified audit patch: Nobitex timestamp gate, TGJU timestamp parsing/freshness, and 3 regression tests.", flush=True)
 
 if __name__ == "__main__":
