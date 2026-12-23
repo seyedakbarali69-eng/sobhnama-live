@@ -286,8 +286,16 @@ def fetch(key,url,validate=None):
             if not isinstance(rows[0],list):raise ValueError(f'{key} first data row is not an array')
             if len(rows[0])<8:raise ValueError(f'{key} first data row has {len(rows[0])} fields; expected at least 8')
         elif key.startswith('bt/'):
-            if not isinstance(d,list) or not d or not all(isinstance(x,dict) and number(x.get('price'))>0 and number(x.get('time')) is not None for x in d):
-                raise ValueError('Binance recent trade payload is invalid')
+            if not isinstance(d,list) or not d:
+                raise ValueError('Binance recent trade payload is empty or not a list')
+            for row in d:
+                try:
+                    price=float(row.get('price'))
+                    stamp=int(row.get('time'))
+                except (AttributeError,TypeError,ValueError,OverflowError):
+                    raise ValueError('Binance recent trade price or timestamp is invalid')
+                if price<=0 or stamp<=0:
+                    raise ValueError('Binance recent trade price or timestamp is not positive')
         elif key=='nerkhara':
             if not isinstance(d,dict) or d.get('api')!='nerkhara/v1' or not isinstance(d.get('items'),list):
                 raise ValueError('NerkhAra payload schema is invalid')
