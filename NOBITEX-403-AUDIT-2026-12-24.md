@@ -65,3 +65,21 @@ A dedicated free Render service `sobhnama-nobitex-probe` was created in Ohio, co
 - URL: https://sobhnama-nobitex-probe.onrender.com/
 
 At the last status check, Render had checked out the correct test-branch commit, compiled the script, and uploaded the build, but the deploy still reported `build_in_progress`. No direct-probe result has been verified yet. Do not treat this as a completed test until deploy status is `live` and the JSON results are retrieved.
+
+
+## Verified direct probe after response-size correction
+The dedicated probe service was redeployed from commit `0a8d4ccc9f8dd729269ed3a457169cf6b0008db7`; deployment `dep-dcm3t456e07s73c6tjpg` reached `live`.
+
+Render startup log `SOBHNAMA_NOBITEX_PROBE` at `2026-12-23T21:35:46.553937Z` (2026-12-24 01:05:46 Iran time) shows:
+- `GET /v3/orderbook/USDTIRT`: HTTP 403, HTML response, not JSON.
+- `GET /v3/orderbook/all`: HTTP 200, JSON `status=ok`; USDTIRT was present, with 24 bid levels and 24 ask levels. Best bid `2913000` and best ask `2914040` (API values in Rials; equivalent to 291,300 and 291,404 Tomans). The USDTIRT `lastUpdate` was `1798061742961` ms, approximately 2026-12-23 21:35:42.961 UTC, around 1.5 seconds before the response was received at 21:35:44.477 UTC.
+- `GET /market/stats?srcCurrency=usdt&dstCurrency=rls`: HTTP 200, JSON `status=ok`; market key `usdt-rls`; bestBuy `2913000`, bestSell `2914040`, latest `2913000`.
+- `GET /v2/trades/USDTIRT`: HTTP 403, HTML response, not JSON.
+
+The initial 20,000-byte read limit truncated the large all-market JSON and prevented JSON parsing. The test-only probe was changed to read up to 5,000,000 bytes; the subsequent run parsed the complete JSON successfully. This was a diagnostic harness correction only.
+
+## Updated conclusion and remaining limits
+The all-market order-book endpoint is a working alternative for obtaining a non-empty USDTIRT book in this Render test environment at the recorded sample. The direct single-market order-book endpoint and recent-trades endpoint remain 403. This does not explain the cause of those denials. A single successful snapshot does not establish continuous uptime, sustained freshness, historical reliability, or execution quality. No production app code has been changed and no trading signal is authorized by this test.
+
+## Next step
+Run repeated, spaced read-only samples from the test service and validate timestamp age, non-empty bid/ask levels, spread, and consistency between the all-market book and market stats. Then inspect the production collector's mapping and freshness logic before proposing a narrowly scoped test-branch app patch. Correct the separate Binance `closeTime` timestamp defect independently. Do not merge to main or deploy production without explicit approval.
