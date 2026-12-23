@@ -487,3 +487,32 @@ The second spaced startup sample repeats successful trades and daily-candle resp
 This is progress in source diagnosis and independent endpoint verification, not proof that the app's complete live-data pipeline is reliable. No trading signal, backtest performance or production readiness is established. Open items remain: app ingestion/rotation reconciliation; wider symbol coverage and longer spaced monitoring; full candle integrity validation; USDTIRT exclusion from candidate ranking; Binance ticker `closeTime` timestamp correction; stale gold quote and tradable melted-gold pricing; strategy backtest and paper trading.
 
 No production code/settings changed and no orders were placed.
+
+
+## Collector reconciliation from Render logs (2026-12-24)
+
+Read-only inspection of the test service logs and the source extracted from the deployed bundle clarifies the earlier gap between the independent probe and the app's aggregate missing-data counters.
+
+### Confirmed collector ingestion
+The test service logged successful `ok` snapshots for the following six symbols:
+- BTCIRT: daily candle at 22:05:37Z and trades at 22:06:19Z.
+- ETHUSDT: daily candle at 22:05:47Z and trades at 22:07:13Z.
+- ETHIRT: daily candle at 22:06:09Z and trades at 22:08:59Z.
+- BTCUSDT: daily candle at 22:04:43Z; no matching successful trade snapshot was found in the inspected log pages.
+- LTCIRT: daily candle at 22:14:57Z; no matching successful trade snapshot was found in the inspected log pages.
+- LTCUSDT: daily candle at 22:20:31Z; no matching successful trade snapshot was found in the inspected log pages.
+
+These are successful collector fetch/validation events, not a proof of continuous freshness or 24–72 hour reliability. The independent probe had separately returned trades and daily candles for all six symbols, but that alone does not establish the app had ingested all six pairs.
+
+### What the source and logs explain
+- `server.py` selects at most one market history/trade request about every 10 seconds. Four of five rotation slots prioritize the top 120 markets by estimated turnover; one of five is broad coverage.
+- The rotation prioritizes missing/outdated daily candles before trade snapshots. Therefore many markets can legitimately remain without one or both snapshots during a short observation window.
+- `build.py` marks a market with missing candles or missing timestamped trades as a data error. Thus the large aggregate error count is partly a coverage-state count, not a clean count of failed HTTP requests.
+- Collector logs explicitly show successful `ok c/` and `ok t/` operations for several selected markets. This rules out a blanket failure of the collector's Nobitex history path.
+- The inspected failed logs show HTTP 403 for selected routes/symbols including `c/USDTIRT`, `t/USDTIRT`, `c/USDCIRT`, and `c/DAIIRT`. The app's generic fetch logger records status/type only, not response body or response headers, so the cause of these 403s remains unproven.
+- The collector uses Python's default urllib request headers (Accept only); the separate probe uses a diagnostic User-Agent. Successful collector requests on BTC/ETH symbols show this header difference does not cause a blanket block, but route-specific effects are not ruled out.
+
+### Revised diagnosis
+The previous question “why does the app not ingest any of the six probe markets?” is too broad. It does ingest several of them; the evidence now points to a combination of rotating coverage (explaining many temporarily missing snapshots) and symbol/route-specific 403s (explaining some actual failures). Remaining work is to capture a fresh per-symbol matrix of collector snapshot presence, retrieval time, source trade time, candle integrity, and HTTP response metadata for the six markets, then repeat after a spaced interval. Do not alter the filters or scheduler until that measurement is complete.
+
+No code or production configuration was changed in this step. The main branch and production Render service remain untouched; no orders were placed and no trading signal is authorized.
