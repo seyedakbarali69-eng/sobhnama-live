@@ -342,6 +342,56 @@ if __name__ == '__main__':
     (RUNTIME / "tests" / "test_fresh_trade.py").write_text("import sys\nimport unittest\nfrom pathlib import Path\nsys.path.insert(0,str(Path(__file__).resolve().parents[1]))\nfrom build import fresh_trade\n\nclass FreshTradeTests(unittest.TestCase):\n    def test_fresh_timestamped_trade_is_accepted(self):\n        self.assertEqual(fresh_trade({'price':'290000','time':950000},1000000),(290000.0,950000))\n    def test_stale_trade_is_rejected(self):\n        self.assertEqual(fresh_trade({'price':'290000','time':1},2000001),(None,None))\n    def test_missing_timestamp_is_rejected(self):\n        self.assertEqual(fresh_trade({'price':'290000'},1000000),(None,None))\n    def test_future_timestamp_is_rejected(self):\n        self.assertEqual(fresh_trade({'price':'290000','time':1000001},1000000),(None,None))\n    def test_invalid_price_is_rejected(self):\n        self.assertEqual(fresh_trade({'price':'0','time':950000},1000000),(None,None))\n\nif __name__=='__main__':unittest.main()\n", encoding="utf-8")
     html_path = RUNTIME / "SobhNama-011.html"
     html = html_path.read_text(encoding="utf-8")
+    html = replace_once(html,
+        "let pass=m=>!m.errors.length&&!m.reject.length,hist=M.filter(m=>keys(m.series).length>=2),eligible=M.filter(m=>!m.errors.length),watch=eligible.filter(pass).sort((a,b)=>b.ratio-a.ratio),market=id=>M.find(x=>x.id===id),top100=W.filter(x=>x.group==='world'),btc=W.find(x=>x.id==='bitcoin');",
+        "let pass=m=>!m.errors.length&&!m.reject.length,initial=m=>!m.errors.length&&m.reject.length>0&&m.reject.every(x=>x==='روند'||x==='حجم نسبی'),hist=M.filter(m=>keys(m.series).length>=2),eligible=M.filter(m=>!m.errors.length),watch=eligible.filter(pass).sort((a,b)=>b.ratio-a.ratio),early=eligible.filter(initial).sort((a,b)=>(b.ratio??0)-(a.ratio??0)),market=id=>M.find(x=>x.id===id),top100=W.filter(x=>x.group==='world'),btc=W.find(x=>x.id==='bitcoin');",
+        "separate strong review candidates from initial watchlist",
+    )
+    html = replace_once(html,
+        "box('غربال چندروزه',fa(watch.length)+' بازار',`از ${fa(eligible.length)} مورد قابل ارزیابی`,`go('spot','pass')`,'a')",
+        "box('فرصت قوی برای بررسی',fa(watch.length)+' بازار',`زیرنظر اولیه: ${fa(early.length)} مورد`,`go('spot','initial')`,'a')",
+        "home strong/initial counts",
+    )
+    html = replace_once(html,
+        "${pair('عبور از فیلتر تمرینی',`<span class=\"a\">${fa(watch.length)}</span>`)}<p class=\"note\">باز بودن در آمار به‌تنهایی نشانهٔ امکان معامله نیست.</p>",
+        "${pair('فرصت قوی برای بررسی',`<span class=\"a\">${fa(watch.length)}</span>`)}${pair('زیرنظر اولیه',fa(early.length))}<p class=\"note\">زیرنظر اولیه یعنی داده کامل است اما روند یا حجم نسبی هنوز تأیید نشده؛ توصیه خرید نیست. باز بودن در آمار به‌تنهایی نشانه امکان معامله نیست.</p>",
+        "Nobitex coverage tier labels",
+    )
+    html = replace_once(html,
+        "${watch.length?watch.slice(0,5).map(x=>marketRow(x,true)).join(''):blank(eligible.length?'هیچ‌یک از بازارهای ارزیابی‌شده همهٔ معیارها را نداشتند.':'اطلاعات کافی برای غربال نداریم.')}${rules()}",
+        "${watch.length?'<h3>فرصت‌های قوی برای بررسی</h3>'+watch.slice(0,5).map(x=>marketRow(x,true)).join(''):blank(eligible.length?'هنوز فرصت قوی برای بررسی نداریم.':'اطلاعات کافی برای غربال نداریم.')}${early.length?'<h3>زیرنظر اولیه</h3><p>فقط روند یا حجم نسبی تأیید نشده است؛ تا تأیید هر دو و تازه‌ماندن معامله و دفتر، ورود مطرح نیست.</p>'+early.slice(0,5).map(x=>marketRow(x,false)).join(''):''}${rules()}",
+        "home separate initial watch section",
+    )
+    html = replace_once(html,
+        "function marketRow(x,screen=false){return `<button class=\"item\" onclick=\"showM(${M.indexOf(x)})\"><div><bdi dir=\"ltr\" class=\"market\">${esc(x.s)}</bdi> <small>${x.u}</small></div><div>${num(x.p)}<small>۲۴ ساعت ${pct(x.d)}</small></div><div>${screen?'حجم × '+num(x.ratio,2):'شکاف '+(ok(x.spread)?fa(x.spread,3)+'٪':'—')}<small>۷ روز ${pct(x.week)}</small></div><div>${pass(x)?badge('عبور از غربال','up'):x.errors.length?badge('داده ناکافی','gold'):badge('رد معیار')}<small>${x.ct&&keys(x.series).length?'دارای نمودار':'بدون نمودار'}</small></div></button>`}",
+        "function marketRow(x,screen=false){return `<button class=\"item\" onclick=\"showM(${M.indexOf(x)})\"><div><bdi dir=\"ltr\" class=\"market\">${esc(x.s)}</bdi> <small>${x.u}</small></div><div>${num(x.p)}<small>۲۴ ساعت ${pct(x.d)}</small></div><div>${screen?'حجم × '+num(x.ratio,2):'شکاف '+(ok(x.spread)?fa(x.spread,3)+'٪':'—')}<small>۷ روز ${pct(x.week)}</small></div><div>${pass(x)?badge('فرصت قوی برای بررسی','up'):initial(x)?badge('زیرنظر اولیه','gold'):x.errors.length?badge('داده ناکافی','gold'):badge('ریسک/معیار نقدشوندگی')}<small>${x.ct&&keys(x.series).length?'دارای نمودار':'بدون نمودار'}</small></div></button>`}",
+        "market row status distinguishes strong and early watch",
+    )
+    html = replace_once(html,
+        "['all','همهٔ وضعیت‌ها'],['pass','عبور از غربال'],['hist','دارای نمودار'],['reject','رد معیار'],['miss','دادهٔ ناکافی']",
+        "['all','همهٔ وضعیت‌ها'],['pass','فرصت قوی برای بررسی'],['initial','زیرنظر اولیه'],['hist','دارای نمودار'],['reject','رد معیار نقدشوندگی/ریسک'],['miss','دادهٔ ناکافی']",
+        "spot tier filter options",
+    )
+    html = replace_once(html,
+        "(f==='hist'?keys(x.series).length>1:f==='pass'?pass(x):f==='miss'?x.errors.length:!x.errors.length&&x.reject.length)",
+        "(f==='hist'?keys(x.series).length>1:f==='pass'?pass(x):f==='initial'?initial(x):f==='miss'?x.errors.length:!x.errors.length&&x.reject.length&&!initial(x))",
+        "spot tier filter predicate",
+    )
+    html = replace_once(html,
+        "if(active==='world'||active==='spot'){listRows(currentPage);return}",
+        "if(active==='world'||active==='spot'){listRows(currentPage);return}",
+        "retain live listing refresh",
+    )
+    html = replace_once(html,
+        "hist=M.filter(x=>keys(x.series).length>=2);eligible=M.filter(x=>!x.errors.length);watch=eligible.filter(pass).sort((a,b)=>b.ratio-a.ratio);btc=",
+        "hist=M.filter(x=>keys(x.series).length>=2);eligible=M.filter(x=>!x.errors.length);watch=eligible.filter(pass).sort((a,b)=>b.ratio-a.ratio);early=eligible.filter(initial).sort((a,b)=>(b.ratio??0)-(a.ratio??0));btc=",
+        "recompute initial watch list after refresh",
+    )
+    html = replace_once(html,
+        "${x.errors.length?'<b class=\"gold\">شواهد ناکافی</b><p>'+x.errors.join('؛ ')+'</p>':x.reject.length?'<b>عبور نکرد</b><p>معیارهای ردشده: '+x.reject.join('، ')+'</p>':'<b class=\"a\">در زمان ثبت از غربال عبور کرد</b>",
+        "${x.errors.length?'<b class=\"gold\">شواهد ناکافی</b><p>'+x.errors.join('؛ ')+'</p>':initial(x)?'<b class=\"gold\">زیرنظر اولیه · نه سیگنال خرید</b><p>هنوز '+x.reject.join(' و ')+' تأیید نشده است. شرط انتقال به فرصت قوی: روند هفتگی مثبت و پایانی بالای میانگین ۷روزه بالاتر از میانگین ۲۰روزه، نسبت حجم حداقل ۱، و تازه‌بودن دوبارهٔ معامله و دفتر.</p>':'${x.reject.length?'<b>ریسک/معیار ردشده</b><p>معیارهای ردشده: '+x.reject.join('، ')+'</p>':'<b class=\"a\">در زمان ثبت از غربال عبور کرد</b>'}",
+        "show market early-watch explanation",
+    )
     html = replace_once(html, "function gold(){", "function nerkharaGoldCard(){\n const checks=G.crossChecks||{};\n const row=(key,label,unit)=>{\n  const q=checks[key],fresh=!!(q?.fresh&&ok(q.p));\n  const sources=q?.sources?fa(q.sources)+' منبع · ': '';\n  const spread=ok(q?.providerSpreadPct)?' · اختلاف منابع '+fa(q.providerSpreadPct,2)+'٪':'';\n  const price=fresh?num(q.p)+' تومان':'—';\n  const sourceAt=q?.sourceAt?fmt(q.sourceAt):'نامعلوم';\n  const receivedAt=q?.receivedAt?fmt(q.receivedAt):'نامعلوم';\n  return '<div class=\"pair spread\"><div><b>'+label+'</b><small>'+unit+' · '+sources+esc(q?.method||'روش نامشخص')+spread+'</small><small>زمان منبع: '+sourceAt+' · دریافت: '+receivedAt+'</small></div><b>'+price+'</b></div>';\n };\n const freshCount=Object.values(checks).filter(q=>q?.fresh&&ok(q.p)).length;\n return '<section class=\"card\"><div class=\"spread\"><h2>مرجع کمکی طلا · نرخ‌آرا</h2>'+link('https://nerkhara.com/api/','منبع نرخ‌آرا')+'</div><p>منبع رایگان بدون کلید؛ داده‌ها هر ۱۰ دقیقه بازسازی می‌شوند. این ارقام فقط نرخ مرجع برای مقایسه‌اند، نه قیمت خرید/فروش قابل معامله.</p>'+row('gold-18k','طلای ۱۸ عیار','هر گرم')+row('gold-mesghal','طلای آب‌شده','هر مثقال')+(freshCount?badge(fa(freshCount)+' نرخ مرجع تازه','up'):badge('زمان یا قیمت معتبر در دسترس نیست','gold'))+'<p class=\"note\">زمان گزارش‌شدهٔ هر نرخ از زمان دریافت پاسخ جداست. قیمت مرجع نرخ‌آرا را جایگزین قیمت قابل معاملهٔ آب‌شده نکنید.</p></section>';\n}" + "function gold(){", "NerkhAra gold reference UI helper")
     html = replace_once(html,
         "</section><section class=\"card\"><h2>هزینه و سربه‌سر فرضی</h2>",
