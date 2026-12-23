@@ -36,6 +36,7 @@ def inspect_bundle():
         node = next(n for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_PAYLOAD" for t in n.targets))
         archive = zlib.decompress(base64.b85decode(ast.literal_eval(node.value).encode("ascii")))
         with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+            print("SOBHNAMA_BUNDLE_FILES " + json.dumps(bundle.namelist(), ensure_ascii=False), flush=True)
             for filename, ranges in {
                 "collect.py": [(1, 82)],
                 "server.py": [(82, 144)],
