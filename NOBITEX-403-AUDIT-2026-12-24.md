@@ -203,3 +203,13 @@ A read-only audit extension was committed to the test branch to inspect the preb
 - At the latest status query, this deploy was still `update_in_progress`; no HTML audit output has yet been confirmed.
 
 No production branch or production Render service was changed. No orders were placed. These findings do not establish trading readiness or authorize a signal.
+
+
+### Embedded HTML snapshot observed during read-only inspection
+
+The prebuilt `SobhNama-011.html` in the ZIP is approximately 2,481,581 characters and contains an embedded market dataset. In the embedded BTCIRT sample, the book timestamp is `1797862045932` ms (2026-12-21 14:07:25.932 UTC) and the trade timestamp is `1797861676969` ms (2026-12-21 14:01:16.969 UTC). The same embedded record already carries errors for incomplete 21-day history, out-of-window book/trade timestamps, old market snapshot, and old stats/book. These are historical embedded fallback values, not evidence of current live prices. The runtime server separately constructs a `/data` response from its snapshots; the HTML's embedded values must not be presented as current without confirming that the client has fetched and applied fresh `/data`.
+
+The first HTML scan matched many occurrences inside the embedded JSON and did not isolate the UI's final status mapping. A narrower scan of the last occurrences was queued on the test probe:
+- Commit: `4fa963ff9711a5834610caa7ba6700e24ad25fa7`
+- Deploy: `dep-dcm4636tlv9c73b1v9q0`
+- Latest status at report update: `build_in_progress`; no output from this deploy is yet confirmed.
