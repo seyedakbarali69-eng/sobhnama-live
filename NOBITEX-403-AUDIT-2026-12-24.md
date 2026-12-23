@@ -213,3 +213,15 @@ The first HTML scan matched many occurrences inside the embedded JSON and did no
 - Commit: `4fa963ff9711a5834610caa7ba6700e24ad25fa7`
 - Deploy: `dep-dcm4636tlv9c73b1v9q0`
 - Latest status at report update: `build_in_progress`; no output from this deploy is yet confirmed.
+
+
+### Fresh probe after activating the live diagnostic endpoint (2026-12-23 21:54 UTC)
+
+The deployed isolated probe was requested through its public read-only root URL. This produced a new API sample:
+
+- Direct `/v3/orderbook/USDTIRT`: HTTP 403, HTML response; request 21:54:43.165 UTC, received 21:54:43.747 UTC.
+- `/v3/orderbook/all`: HTTP 200, valid JSON, USDTIRT present, 24 bid and 24 ask levels. `lastUpdate=1798062883961` ms = 2026-12-23 21:54:43.961 UTC; response received 21:54:46.220 UTC. Best bid 2,913,000 Rials; best ask 2,914,260 Rials.
+- `/market/stats?srcCurrency=usdt&dstCurrency=rls`: HTTP 200; `bestBuy=2913000`, `bestSell=2914260`, `latest=2913000`, matching the all-book best prices. Stats response received 21:54:47.122 UTC; it has no independent source timestamp.
+- `/v2/trades/USDTIRT`: HTTP 403, HTML response; request 21:54:47.622 UTC, received 21:54:47.795 UTC.
+
+This confirms the endpoint split again for this sample only. It does not establish long-term stability, candle availability, or trade readiness. The latest probe deploy `dep-dcm4636tlv9c73b1v9q0` is confirmed `live` on the isolated service. The HTML status-mapping audit still has no confirmed extracted output in Render logs, so UI behavior with non-empty `errors` remains open. No production code or service was changed.
