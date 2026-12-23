@@ -121,6 +121,42 @@ def calc(k,x,books,ref_at,samples=None):""",
         "def tradable(markets):\n    # USDTIRT is the local FX conversion reference, not an asset to rank;\n    # Nobitex UDF candle history returns HTTP 403 for this pair.\n    # Keep it in stats/order-book calculations, but never request its candles/trades.\n    return [k for k,x in markets.items() if k != 'USDTIRT' and (b.number(x.get('latest')) or 0)>0]",
         "USDTIRT candle/trade exclusion",
     )
+    server = replace_once(
+        server,
+        "def publish():\\n    global cache\\n    data=b.dataset()\\n",
+        """def publish():
+    global cache
+    data=b.dataset()
+    # Emit metadata-only diagnostics so live freshness can be audited without exposing raw prices.
+    sources=data.get('src') or {}
+    world=data.get('world') or []
+    markets=data.get('markets') or []
+    btc=next((x for x in world if x.get('id')=='bitcoin' or x.get('providerId')=='btc-bitcoin'),{})
+    err_counts={}
+    for market in markets:
+        for error in market.get('errors') or []:
+            err_counts[error]=err_counts.get(error,0)+1
+    audit={
+        'made':data.get('made'),
+        'sources':{k:{'receivedAt':v.get('receivedAt',v.get('at')),'sourceAt':v.get('sourceAt')} for k,v in sources.items() if k in ('stats','book','world','binance','gold','history','tether')},
+        'world':{'count':len(world),'freshCount':sum(1 for x in world if x.get('fresh') is True),
+                 'btc':{k:btc.get(k) for k in ('sourceAt','receivedAt','fresh','lastTradeAt','tradeTimeVerified','priceSource')}},
+        'binance':data.get('binance'),
+        'gold':{k:(data.get('gold') or {}).get(k) for k in ('at','sourceAt','receivedAt','fresh')},
+        'nobitex':{'marketCount':len(markets),
+                   'priceReadyCount':sum(1 for x in markets if x.get('p') is not None and x.get('stamp') is not None),
+                   'tradeTimeCount':sum(1 for x in markets if x.get('stamp') is not None),
+                   'bookTimeCount':sum(1 for x in markets if x.get('at') is not None),
+                   'errorCounts':err_counts,
+                   'sample':[{'id':x.get('id'),'tradeAt':x.get('stamp'),'bookAt':x.get('at'),
+                              'candleReceivedAt':x.get('ct'),'tradeReceivedAt':x.get('tt'),
+                              'priceReady':bool(x.get('p') is not None and x.get('stamp') is not None),
+                              'errors':x.get('errors'),'reject':x.get('reject')} for x in markets[:15]]}
+    }
+    print('SOBHNAMA_AUDIT '+json.dumps(audit,ensure_ascii=False,separators=(',',':')),flush=True)
+""",
+        "redacted live data audit log",
+    )
     server_path.write_text(server, encoding="utf-8")
 
     quality_path = RUNTIME / "quality.py"
