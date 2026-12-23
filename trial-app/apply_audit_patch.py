@@ -270,7 +270,7 @@ def fetch(key,url,validate=None):
         "collector diagnostic helper insertion")
     collector = replace_once(
         collector,
-        "        if key=='gold':d=d['current']['gold_futures'];assert d.get('ts') and float(d['p'].replace(',',''))>0\n        elif key in ('history','tether'):assert d.get('data') and len(d['data'][0])>=8\n        elif key.startswith('bt/'):\n            if not isinstance(d,list) or not d or not all(isinstance(x,dict) and float(x.get('price',0) or 0)>0 and isinstance(x.get('time'),(int,float)) for x in d):\n                raise ValueError('Binance recent trade payload is invalid')\n",
+        "        if key=='gold':d=d['current']['gold_futures'];assert d.get('ts') and float(d['p'].replace(',',''))>0\n        elif key in ('history','tether'):assert d.get('data') and len(d['data'][0])>=8\n",
         """        if key=='gold':
             if not isinstance(d,dict) or not isinstance(d.get('current'),dict) or not isinstance(d['current'].get('gold_futures'),dict):
                 raise ValueError('gold payload missing current.gold_futures object')
