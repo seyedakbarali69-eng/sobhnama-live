@@ -303,3 +303,32 @@ This confirms the endpoint split again for this sample only. It does not establi
 ### قدم بعدی
 - مسیر تحویل `/data` باید در یک کلاینتی که gzip را درست پشتیبانی می‌کند با ثبت status، response headers، content-length، زمان دریافت و parse کامل JSON بررسی شود؛ اگر پاسخ کامل بزرگ یا باعث timeout است، یک مسیر تشخیصی فقط‌خواندنی و محدود برای خلاصهٔ وضعیت منابع/زمان‌ها در شاخهٔ آزمایشی طراحی شود. هیچ مسیر تشخیصی نباید دادهٔ آرشیوی را به‌جای دادهٔ جاری جا بزند.
 - تا تأیید دریافت کامل `/data`، وضعیت دریافت و تحلیل زندهٔ اپلیکیشن همچنان «تأییدنشده» می‌ماند؛ سیگنال صادر نشود.
+
+
+## Runtime gzip/JSON delivery and fresh endpoint probe (2026-12-23 22:10:55 UTC)
+
+A read-only probe service deployment from commit `aebfac7e6339d01b75012917aaf04ade49218eb0` reached Render status `live` (deploy `dep-dcm4diec6qcc739dgn1g`). The probe requested the test application's `/data` endpoint from inside the probe service and explicitly decompressed and parsed the response.
+
+### Application data endpoint
+- Request: `GET https://sobhnama-nobitex-audit-test.onrender.com/data`
+- Request time: `2026-12-23T22:10:55.062944Z`; response received: `2026-12-23T22:10:55.124183Z`.
+- HTTP 200; `Content-Type: application/json`; `Content-Encoding: gzip`; `Content-Length: 144040`; `Cache-Control: no-store`.
+- Gzip decompression succeeded; JSON parsed successfully.
+- Compressed body: 144,040 bytes; decompressed JSON: 532,085 bytes.
+- Payload `made_at_utc`: `2026-12-23T22:10:48.797Z`.
+- Payload contained 500 world entries and 503 Nobitex market entries.
+- The same payload reported 497 markets with data errors and 466 markets with analytical rejections. These are separate counters and should not be added as if mutually exclusive. A successful HTTP/gzip/JSON transfer does not mean the market dataset is complete or tradable.
+
+### Direct Nobitex endpoint results from the same probe run
+- `GET /v3/orderbook/USDTIRT`: HTTP 403, HTML, not JSON.
+- `GET /v3/orderbook/all`: HTTP 200, valid JSON; USDTIRT present with 24 bids and 24 asks. Its `lastUpdate` was `1798063855961` ms; response received at `22:10:57.807965Z`. Best bid was 2,913,000 Rials and best ask 2,913,920 Rials.
+- `GET /market/stats?srcCurrency=usdt&dstCurrency=rls`: HTTP 200, valid JSON; bestBuy 2,913,000 Rials and bestSell 2,913,920 Rials, matching the all-book best levels. The stats response itself does not provide an independent source publication timestamp.
+- `GET /v2/trades/USDTIRT`: HTTP 403, HTML, not JSON.
+- The application payload's source receipt timestamps identify stats, book, gold, events, history, world, Binance and tether feeds separately. These are fetch/receipt timestamps, not necessarily each feed's underlying market-event time. In particular, the payload's `gold_at` is a separate historical/source timestamp and must not be treated as the probe receive time.
+
+### Interpretation
+The earlier external HTTP 503 plus `ConnectionResetError` did not establish that the application could not serve its data. This internal client successfully received, decompressed and parsed the complete gzip response. The exact cause of the earlier external 503 remains unproven; the successful internal request does not prove every browser/network path works.
+
+The new probe also reconfirmed the distinction between the all-market order book (working in this sample) and the direct USDTIRT book/trades routes (403). The all-book sample is one additional point, not a sustained uptime test. The 497 data-error count means the payload must not be treated as a clean 503-market dataset or used to authorize signals.
+
+No production code or settings were changed, no orders were placed, and no trading signal was generated.
