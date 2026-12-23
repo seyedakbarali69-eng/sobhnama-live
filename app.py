@@ -16593,6 +16593,42 @@ URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')"""
     old_skip = "if k not in WORLD and now>=due[k]"
     if old_skip not in server_text: raise RuntimeError("Expected non-world scheduler guard not found")
     server_text=server_text.replace(old_skip,"if k not in WORLD_FEEDS and now>=due[k]",1)
+    old_book_validation = """    elif key=='book':
+        require(len(d)>100 and d['BTCIRT']['lastUpdate']<=at+60000 and (not old or d['BTCIRT']['lastUpdate']>=old['BTCIRT']['lastUpdate']))
+        for k,x in d.items():
+            if not k.endswith(('IRT','USDT')):continue
+            require(isinstance(x['lastUpdate'],(int,float)))
+            for side in ('asks','bids'):
+                for p,q in x[side]:require(b.number(p)!=None and b.number(q)!=None)"""
+    new_book_validation = """    elif key=='book':
+        require(len(d)>100 and 'BTCIRT' in d and 'USDTIRT' in d)
+        btc_stamp=d['BTCIRT'].get('lastUpdate')
+        require(isinstance(btc_stamp,(int,float)) and btc_stamp<=at+60000 and (not old or btc_stamp>=old['BTCIRT']['lastUpdate']))
+        usdt=d.get('USDTIRT') or {}
+        usdt_stamp=usdt.get('lastUpdate')
+        bids=usdt.get('bids') or [];asks=usdt.get('asks') or []
+        best_bid=b.number(bids[0][0]) if bids and bids[0] else None
+        best_ask=b.number(asks[0][0]) if asks and asks[0] else None
+        age_ms=at-usdt_stamp if isinstance(usdt_stamp,(int,float)) else None
+        audit=dict(received_at_ms=at,lastUpdate_ms=usdt_stamp,age_ms=age_ms,bids_count=len(bids),asks_count=len(asks),best_bid_irr=best_bid,best_ask_irr=best_ask)
+        print('SOBHNAMA_USDTIRT_BOOK_AUDIT '+json.dumps(audit,separators=(',',':')),flush=True)
+        require(isinstance(usdt_stamp,(int,float)) and 0<usdt_stamp<=at+60000 and 0<=age_ms<=300000)
+        if old and 'USDTIRT' in old:require(usdt_stamp>=old['USDTIRT']['lastUpdate'])
+        require(bool(bids) and bool(asks))
+        for side_levels in (bids,asks):
+            for p,q in side_levels:
+                require((b.number(p) or 0)>0 and (b.number(q) or 0)>0)
+        require(best_bid is not None and best_ask is not None and best_bid<=best_ask)
+        for k,x in d.items():
+            if not k.endswith(('IRT','USDT')):continue
+            require(isinstance(x.get('lastUpdate'),(int,float)))
+            for side in ('asks','bids'):
+                for p,q in x.get(side,[]):require(b.number(p)!=None and b.number(q)!=None)"""
+    if old_book_validation not in server_text:
+        raise RuntimeError("Expected book validation block not found; refusing unsafe patch")
+    server_text=server_text.replace(old_book_validation,new_book_validation,1)
+    if new_book_validation not in server_text:
+        raise RuntimeError("USDTIRT book validation patch verification failed")
     server_file.write_text(server_text,encoding="utf-8")
 
     build_file = root / "build.py"
