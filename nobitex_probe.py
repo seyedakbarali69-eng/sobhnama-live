@@ -45,7 +45,23 @@ def inspect_bundle():
                 lines = bundle.read(filename).decode("utf-8").splitlines()
                 for lo, hi in ranges:
                     print("SOBHNAMA_SOURCE " + json.dumps({"file": filename, "start_line": lo, "end_line": min(hi, len(lines)), "text": "\\n".join(f"{i+1}: {lines[i]}" for i in range(lo-1, min(hi, len(lines))))}, ensure_ascii=False), flush=True)
-            # Inspect UI eligibility/state mapping without dumping unrelated assets.
+            # The live bundle contains a prebuilt HTML page rather than loose UI JS files.
+            html = bundle.read("SobhNama-011.html").decode("utf-8", "replace")
+            terms = ("errors", "reject", "نامزد", "فرصت", "خرید", "فروش", "زیرنظر", "امتیاز", "signal", "candidate", "watch")
+            snippets = []
+            seen = set()
+            for term in terms:
+                pos = 0
+                while len(snippets) < 100:
+                    pos = html.find(term, pos)
+                    if pos < 0: break
+                    lo, hi = max(0, pos-350), min(len(html), pos+650)
+                    key = (lo, hi)
+                    if key not in seen:
+                        seen.add(key); snippets.append({"term": term, "offset": pos, "context": html[lo:hi]})
+                    pos += len(term)
+            print("SOBHNAMA_HTML_AUDIT " + json.dumps({"file": "SobhNama-011.html", "chars": len(html), "snippets": snippets}, ensure_ascii=False), flush=True)
+            # Inspect optional loose UI files if present.
             for filename in ("ui.js", "tools.js", "sync.js"):
                 try:
                     lines = bundle.read(filename).decode("utf-8").splitlines()
