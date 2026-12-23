@@ -151,3 +151,35 @@ A second accepted application sample was logged at `2026-12-23T21:43:09.523952Z`
 - Collector again logged `ok book`.
 
 The two consecutive application samples support that the validation patch is being exercised on the normal 60-second order-book refresh cycle. They are still only two samples; this is not a long-duration availability test. The 403s on USDTIRT candles and trades were also reproduced during this test run.
+
+
+## Further source audit: candle dependency and signal eligibility
+The read-only probe extracted the runtime source from the compressed launcher without importing or executing the bundled application. The latest probe deployment is live on the isolated service (commit `9baae9bbe2f63e56ef1eeeed7876c368278d79c3`; deploy `dep-dcm3ve8u01pc73fr0g20`).
+
+Confirmed from `build.py`:
+- Each market is passed to `calc()` with its own candle and trade snapshots; missing snapshots are passed as `None`.
+- A missing candle explicitly adds the error `کندل دریافت نشد`.
+- Even when candles exist, the calculation requires 21 consecutive daily rows through yesterday. Otherwise it adds `۲۱ روز متوالی تا دیروز کامل نیست`.
+- If that history is complete, the weekly return, 7-day and 20-day moving averages, and 7/20 volume ratio are calculated. The current rejection conditions include a non-positive weekly return or failure of close > MA7 > MA20, and a volume ratio below 1.
+- The trade snapshot is optional in the visible calculation block: no trade snapshot yields an empty latest-trade object. Its receive timestamp is included in the reference timestamp only when a trade snapshot exists. This does not prove trades are irrelevant to every UI field or downstream rule; the remainder of `calc()` and candidate-state logic still needs inspection.
+
+Confirmed from `server.py`:
+- The market refresh scheduler rotates through daily candle and trade requests for tradable markets; these are separate from the 60-second all-market book and stats refreshes.
+- The order-book validator previously checked freshness against BTCIRT and only numeric timestamps for other symbols. The test-only validation patch adds explicit USDTIRT freshness and non-empty bid/ask checks.
+
+Latest direct probe sample from the live diagnostic service (`2026-12-23T21:40:41Z`–`21:40:46Z`):
+- Single-market `/v3/orderbook/USDTIRT`: 403 HTML.
+- All-market `/v3/orderbook/all`: 200 JSON; USDTIRT present, 24 bids/24 asks, `lastUpdate=1798062042961`; best bid 2,913,000 Rials and best ask 2,914,240 Rials.
+- Market stats for `usdt-rls`: 200 JSON; bestBuy 2,913,000 and bestSell 2,914,240 Rials, matching the book.
+- `/v2/trades/USDTIRT`: 403 HTML.
+
+### Interpretation and open questions
+The USDTIRT 403 on the candle route directly explains why this market cannot supply its required daily history in this collector. It does not mean the USDTIRT order book is unavailable. Since the calculation requires 21 consecutive daily candles for trend/volume metrics, a missing candle feed makes those metrics unavailable and should be surfaced as a data-quality block, not converted into a low score or a buy/sell signal. The project must decide whether USDTIRT is only an FX conversion/reference market and should be excluded from altcoin candidate ranking while retaining its independently validated book for conversion/spread display.
+
+Still open:
+- Inspect the remainder of `calc()` and the candidate-state/UI mapping to prove how `errors` and `reject` affect eligibility and ranking.
+- Verify whether stats-only `latest` can be displayed as a quote without implying a source timestamp; retain it as timestamp-unknown.
+- Run longer spaced sampling (at least 24–72 hours) before declaring sustained USDTIRT book freshness.
+- Keep Binance `closeTime` misuse as a separate defect; do not mix it into this Nobitex finding.
+
+No production branch, production Render service, trading account, or order was changed.
