@@ -48,3 +48,20 @@ Add a minimal, isolated diagnostic probe on the test branch only. It should call
 - The all-order-book collector logs success, but USDTIRT book validity/freshness still needs explicit verification.
 - No code fix has been committed yet.
 - Production remains unchanged.
+
+
+## Follow-up: isolated direct endpoint probe
+A separate read-only diagnostic script was added as `nobitex_probe.py` on the test branch (commit `830a7c7d398c4f83e21f0007ec06b85db4903da6`). It independently requests:
+- `GET /v3/orderbook/USDTIRT`
+- `GET /v3/orderbook/all`
+- `GET /market/stats?srcCurrency=usdt&dstCurrency=rls`
+- `GET /v2/trades/USDTIRT`
+
+The script records UTC request/receive times, HTTP status, selected response headers, bounded body excerpt, JSON validity, order-book levels and `lastUpdate`, or latest trade timestamp. It does not authenticate, submit orders, or modify account data.
+
+A dedicated free Render service `sobhnama-nobitex-probe` was created in Ohio, connected to the test branch with auto-deploy disabled:
+- Service ID: `srv-dcm3rvnlk1mc73dut02g`
+- Deploy ID: `dep-dcm3rvvlk1mc73dut0vg`
+- URL: https://sobhnama-nobitex-probe.onrender.com/
+
+At the last status check, Render had checked out the correct test-branch commit, compiled the script, and uploaded the build, but the deploy still reported `build_in_progress`. No direct-probe result has been verified yet. Do not treat this as a completed test until deploy status is `live` and the JSON results are retrieved.
