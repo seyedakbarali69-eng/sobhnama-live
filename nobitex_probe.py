@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only Nobitex public endpoint probe for the SobhNama test environment."""
 import ast
+import gzip
 import base64
 import io
 import json
@@ -134,6 +135,64 @@ def summarize(name, status, headers, body, request_at, received_at, error=None):
         pass
     return item
 
+
+def probe_app_data():
+    """Fetch the test app's gzip JSON from this isolated service and validate it."""
+    url = "https://sobhnama-nobitex-audit-test.onrender.com/data"
+    requested = utc_now()
+    item = {"url": url, "request_at_utc": requested, "mode": "read_only"}
+    try:
+        req = Request(url, headers={"Accept": "application/json", "Accept-Encoding": "gzip",
+                                    "User-Agent": "SobhNamaPro-DataDelivery-Audit/1.0"})
+        with urlopen(req, timeout=75) as response:
+            item["http_status"] = response.status
+            item["headers"] = {k: response.headers.get(k) for k in
+                               ("Content-Type", "Content-Encoding", "Content-Length", "Date", "Cache-Control")}
+            raw = response.read(30_000_001)
+        item["received_at_utc"] = utc_now()
+        item["compressed_bytes"] = len(raw)
+        if len(raw) > 30_000_000:
+            item["status"] = "compressed_body_over_30MB"
+            return item
+        if item["headers"].get("Content-Encoding", "").lower() == "gzip":
+            decoded = gzip.decompress(raw)
+        else:
+            decoded = raw
+        item["uncompressed_bytes"] = len(decoded)
+        if len(decoded) > 80_000_000:
+            item["status"] = "uncompressed_body_over_80MB"
+            return item
+        data = json.loads(decoded.decode("utf-8"))
+        item["json_valid"] = isinstance(data, dict)
+        if not isinstance(data, dict):
+            item["status"] = "json_root_not_object"
+            return item
+        made = data.get("made")
+        item["made_at_utc"] = datetime.fromtimestamp(made / 1000, timezone.utc).isoformat() if isinstance(made, (int, float)) else None
+        item["top_level_keys"] = sorted(data.keys())
+        item["world_count"] = len(data.get("world") or [])
+        markets = data.get("markets") or []
+        item["market_count"] = len(markets)
+        item["error_market_count"] = sum(bool(m.get("errors")) for m in markets)
+        item["reject_market_count"] = sum(bool(m.get("reject")) for m in markets)
+        item["source_times"] = {
+            k: {"at": v.get("at"), "url_host": (v.get("url", "").split("/")[2] if "://" in v.get("url", "") else None)}
+            for k, v in (data.get("src") or {}).items()
+        }
+        gold = data.get("gold") or {}
+        item["gold_at"] = gold.get("at")
+        item["status"] = "ok"
+    except HTTPError as exc:
+        item.update({"http_status": exc.code, "received_at_utc": utc_now(),
+                     "headers": {k: exc.headers.get(k) for k in ("Content-Type", "Content-Encoding", "Content-Length", "Date")} if exc.headers else {},
+                     "body_excerpt": exc.read(1000).decode("utf-8", "replace")})
+        item["status"] = "http_error"
+    except Exception as exc:
+        item.update({"received_at_utc": utc_now(), "status": "error",
+                     "error": f"{type(exc).__name__}: {exc}"[:500]})
+    return item
+
+
 def probe():
     results = []
     for name, url in TARGETS:
@@ -159,6 +218,8 @@ def probe():
             "warning": "HTTP success alone does not establish market-data freshness or tradability. Check lastUpdate/trade time and non-empty book levels."}
 
 inspect_bundle()
+APP_DATA_AUDIT = probe_app_data()
+print("SOBHNAMA_APP_DATA_AUDIT " + json.dumps(APP_DATA_AUDIT, ensure_ascii=False), flush=True)
 RESULT = probe()
 print("SOBHNAMA_NOBITEX_PROBE " + json.dumps(RESULT, ensure_ascii=False), flush=True)
 
