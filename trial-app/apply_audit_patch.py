@@ -89,12 +89,7 @@ def main():
         "    gold=dict(p=(number(q['p'])/10 if q and gold_fresh else None),at=gold_source_at,sourceAt=gold_source_at,receivedAt=gold_received,fresh=gold_fresh,series=price_rows(payload('history',{'data':[]})))\n    gold['crossChecks']=nerkhara_gold_checks(payload('nerkhara',{}),src.get('nerkhara',{}).get('receivedAt') or 0)",
         "attach reference-only NerkhAra gold values",
     )
-    build = replace_once(
-        build,
-        "    binance_report=dict(receivedAt=src['binance']['receivedAt'],usdtPairs=len(binance_usdt),\\n        latestTickerWindowEndAt=max(window_ends) if window_ends else None,\\n        lastTradeAt=None,tradeTimeVerified=False,\\n        note='24h ticker closeTime is the end of the statistics window, not the last trade timestamp')",
-        "    binance_report=dict(receivedAt=src['binance']['receivedAt'],usdtPairs=len(binance_usdt),\\n        latestTickerWindowEndAt=max(window_ends) if window_ends else None,\\n        lastTradeAt=None,tradeTimeVerified=False,\\n        note='24h ticker closeTime is the end of the statistics window, not the last trade timestamp')\\n    binance_report['coreTrades']={}\\n    for symbol in ('BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT'):\\n        summary=binance_recent_trade(feeds.get('bt/'+symbol),symbol,now)\\n        binance_report['coreTrades'][symbol]=summary\\n        if 'bt/'+symbol in src:src['bt/'+symbol]['sourceAt']=summary['sourceAt']",
-        "attach source-time verified Binance core trades",
-    )
+        build = replace_once(build, "    return dict(made=now,src=src,world=world,binance=binance_report,markets=markets,gold=gold,tether=price_rows(payload('tether',{'data':[]})),events=events(payload('events','')))", "    binance_report['coreTrades']={}\\n    for symbol in ('BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT'):\\n        summary=binance_recent_trade(feeds.get('bt/'+symbol),symbol,now)\\n        binance_report['coreTrades'][symbol]=summary\\n        if 'bt/'+symbol in src:src['bt/'+symbol]['sourceAt']=summary['sourceAt']\\n    return dict(made=now,src=src,world=world,binance=binance_report,markets=markets,gold=gold,tether=price_rows(payload('tether',{'data':[]})),events=events(payload('events','')))", "attach source-time verified Binance core trades")
     build = replace_once(
         build,
         "def calc(k,x,books,ref_at,samples=None):",
