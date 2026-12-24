@@ -16699,8 +16699,15 @@ URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')"""
             marker="</body>"
             if marker not in html_text: raise RuntimeError("Cannot find dashboard body close for browser import bridge")
             if "SOBHNAMA_BROWSER_IMPORT_APPLY" not in html_text:
-                html_text=html_text.replace(marker,"<script>\\n"+bridge+"\\n</script>\\n"+marker,1)
+                html_text=html_text.replace(marker,"<script>\n"+bridge+"\n</script>\n"+marker,1)
             print("SOBHNAMA_BROWSER_IMPORT_INTEGRATION_PATCHED",flush=True)
+        # Identify browser-direct prices explicitly in market rows and details.
+        html_text=html_text.replace(
+            "<small>آخرین قیمت آماری · زمان دقیق انتشار نامعلوم · دریافت ${fmt(S.stats.at)}</small>",
+            "<small>${x.browserImport?.priceKind==='nobitex_timestamped_trade'?'آخرین معاملهٔ زمان‌دار از مرورگر':x.browserImport?.priceKind==='nobitex_orderbook_mid'?'میانگین دفتر سفارش زمان‌دار مرورگر':'آخرین قیمت آماری · زمان دقیق انتشار نامعلوم'} · دریافت ${fmt(x.browserImport?.tradeReceivedAt||x.browserImport?.bookReceivedAt||S.stats.at)}</small>")
+        html_text=html_text.replace(
+            "<div>${num(x.p)}<small>۲۴ ساعت ${pct(x.d)}</small></div>",
+            "<div>${num(x.p)}<small>${x.browserImport?.priceKind==='nobitex_timestamped_trade'?'قیمت معاملهٔ مستقیم · ':x.browserImport?.priceKind==='nobitex_orderbook_mid'?'میانگین دفتر مستقیم · ':''}۲۴ ساعت ${pct(x.d)}</small></div>")
         html_file.write_text(html_text,encoding="utf-8")
     sw_file = root / "sw.js"
     if sw_file.exists():
