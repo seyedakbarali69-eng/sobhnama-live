@@ -16477,6 +16477,10 @@ def main():
         if path=='/':
             name='SobhNama-Pro-v2.html' if (ROOT/'SobhNama-Pro-v2.html').is_file() else 'SobhNama-011.html'
             body=(ROOT/name).read_bytes();mime='text/html; charset=utf-8'
+        elif path=='/browser-import-lab.html':
+            lab=ROOT/'browser-import-lab.html'
+            if not lab.is_file():return self.send_error(404)
+            body=lab.read_bytes();mime='text/html; charset=utf-8'
         elif path in ASSETS:
             name=path[1:]
             body=(ROOT/name).read_bytes();mime=ASSETS[path]
@@ -16684,6 +16688,19 @@ URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')"""
         html_text=html_text.replace("const names={...Object.fromEntries(Object.entries(worldPages).map(([k,v])=>[k,'جهانی · '+v])),stats:",
             "const names={...Object.fromEntries(Object.entries(worldPages).map(([k,v])=>[k,'جهانی · '+v])),binance:'قیمت‌های لحظه‌ای Binance Spot',stats:")
         html_text=html_text.replace("بازده هفتگی در این نسخه از منبع جایگزین دریافت نمی‌شود","بازده هفتگی از CoinPaprika")
+        # Browser-direct import is opt-in and test-branch only. The JSON is read in the
+        # user's browser; this launcher only serves the local HTML and injects its bridge.
+        external_root=pathlib.Path(__file__).resolve().parent
+        lab_source=external_root/"browser-import-lab.html"
+        bridge_source=external_root/"browser-import-integration.js"
+        if lab_source.is_file() and bridge_source.is_file():
+            (root/"browser-import-lab.html").write_bytes(lab_source.read_bytes())
+            bridge=bridge_source.read_text(encoding="utf-8")
+            marker="</body>"
+            if marker not in html_text: raise RuntimeError("Cannot find dashboard body close for browser import bridge")
+            if "SOBHNAMA_BROWSER_IMPORT_APPLY" not in html_text:
+                html_text=html_text.replace(marker,"<script>\\n"+bridge+"\\n</script>\\n"+marker,1)
+            print("SOBHNAMA_BROWSER_IMPORT_INTEGRATION_PATCHED",flush=True)
         html_file.write_text(html_text,encoding="utf-8")
     sw_file = root / "sw.js"
     if sw_file.exists():
