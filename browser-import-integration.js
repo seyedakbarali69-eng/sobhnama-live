@@ -33,14 +33,33 @@
       if(book) repaired.push('دفتر دوطرفه معتبر نیست');
       if(book&&trade) repaired.push('زمان دفتر یا معامله خارج از بازه');
       if(Array.isArray(m.errors)) m.errors=m.errors.filter(e=>!repaired.includes(e));
-      m.browserImport={importedAt:imported.made,priceKind:m.priceKind,bookSourceTime:book?x.at:null,tradeSourceTime:trade?x.stamp:null,statsSourceTimeKnown:false};
+
+      // Accept Nobi daily history only when it is closed, numeric, volume-complete,
+      // 21+ consecutive days through yesterday in Tehran, and has fresh receipt time.
+      const days=Object.keys(x.series||{}).sort();
+      const candleValues=days.map(day=>Number(x.series[day]));
+      const candleVolumes=Array.isArray(x.vs)?x.vs.map(Number):[];
+      const tehranParts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+      const tehranToday=tehranParts.filter(p=>p.type!=='literal').map(p=>p.value);
+      const yesterday=new Date(Date.UTC(Number(tehranToday[0]),Number(tehranToday[1])-1,Number(tehranToday[2]))-86400000).toISOString().slice(0,10);
+      const historyValid=days.length>=21&&days[days.length-1]===yesterday&&candleVolumes.length===days.length&&
+        candleValues.every(v=>Number.isFinite(v)&&v>0)&&
+        candleVolumes.every(v=>Number.isFinite(v)&&v>=0)&&
+        days.every((day,i)=>i===0||Date.parse(day+'T00:00:00Z')-Date.parse(days[i-1]+'T00:00:00Z')===86400000)&&
+        Number.isFinite(x.week)&&Number.isFinite(x.ratio)&&Number.isFinite(x.ma7)&&Number.isFinite(x.ma20)&&
+        fresh(x.ct,48*60*60*1000);
+      if(historyValid){
+        m.series=x.series;m.vs=x.vs;m.week=x.week;m.ratio=x.ratio;m.ma7=x.ma7;m.ma20=x.ma20;m.ct=x.ct;
+        if(Array.isArray(m.errors))m.errors=m.errors.filter(e=>!['کندل دریافت نشد','۲۱ روز متوالی تا دیروز کامل نیست','حجم کندل ناکافی','حداقل ۲۱ کندل روزانهٔ بسته و پیوسته تا روز گذشتهٔ نوبیتکس موجود نیست','حجم کندل برای نسبت ۲۰روزه کافی نیست'].includes(e));
+        if(Array.isArray(m.reject))m.reject=m.reject.filter(e=>!['روند','حجم نسبی'].includes(e)).concat(Array.isArray(x.reject)?x.reject.filter(e=>['روند','حجم نسبی'].includes(e)):[]);
+      }
+      m.browserImport={importedAt:imported.made,priceKind:m.priceKind,bookSourceTime:book?x.at:null,tradeSourceTime:trade?x.stamp:null,closedDailyHistoryApplied:historyValid,statsSourceTimeKnown:false};
     }
     out.browserSpot=Array.isArray(imported.binanceSpot)?imported.binanceSpot:[];
     out.browserImport={applied:summary.books>0||summary.trades>0,exportedAt:imported.made,importedAt:now(),books:summary.books,trades:summary.trades,skipped:summary.skipped};
     return {data:out,summary};
   }
   window.__sobhMergeBrowserData=merge;
-
   const originalApply=applyData;
   applyData=function(d){base=d;if(!payload)return originalApply(d);const z=merge(d,payload);result=z.summary;return originalApply(z.data);};
   const originalGo=go;
@@ -87,8 +106,7 @@
   });
   setInterval(()=>{
     if(payload&&now()-payload.made>maxExportAge&&base&&result.books+result.trades>0){
-      result={books:0,trades:0,skipped:payload.markets.length};
-      originalApply(base);
+      result={books:0,trades:0,skipped:payload.markets.length};originalApply(base);
       if(el('browserImportStatus'))el('browserImportStatus').textContent=statusText();
     }
   },30000);
