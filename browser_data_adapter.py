@@ -259,8 +259,10 @@ def adapt(export: dict[str, Any], max_book_age_ms: int = 300_000,
             continue
         div, book = (divisor(pair), books.get(pair))
         trade = latest_trades.get(("Nobitex", pair))
-        errors = ["زمان منبع آمار بازار مستقل نیست؛ این ردیف برای غربال معاملاتی تأیید نمی‌شود"]
-        reject, warnings = [], ["آمار ۲۴ساعته timestamp مستقل منبع ندارد؛ زمان دریافت جداگانه ثبت شده است"]
+        errors = []
+        reject, warnings = [], ["آمار ۲۴ساعته زمان مستقل منبع ندارد؛ فقط به‌عنوان معیار تجمیعی استفاده می‌شود و قیمت آن قیمت زمان‌دار نیست"]
+        if not stats_received or exported_at - stats_received < -60_000 or exported_at - stats_received > 300_000:
+            errors.append("پاسخ آمار ۲۴ساعته از نظر زمان دریافت قدیمی یا نامعتبر است")
         if not book or not book["valid"]:
             missing_book += 1
             errors.append("دفتر سفارش زمان‌دار و معتبر موجود نیست")
