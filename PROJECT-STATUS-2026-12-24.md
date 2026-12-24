@@ -229,3 +229,20 @@ These are successful collector fetch/validation events, not a proof of continuou
 The previous question “why does the app not ingest any of the six probe markets?” is too broad. It does ingest several of them; the evidence now points to a combination of rotating coverage (explaining many temporarily missing snapshots) and symbol/route-specific 403s (explaining some actual failures). Remaining work is to capture a fresh per-symbol matrix of collector snapshot presence, retrieval time, source trade time, candle integrity, and HTTP response metadata for the six markets, then repeat after a spaced interval. Do not alter the filters or scheduler until that measurement is complete.
 
 No code or production configuration was changed in this step. The main branch and production Render service remain untouched; no orders were placed and no trading signal is authorized.
+
+
+## ممیزی خروجی JSON دریافت مستقیم مرورگر و نقطهٔ تحویل بعدی (۲۴ دسامبر ۲۰۲۶)
+
+- کاربر فایل `sobhnama-browser-data-2026-12-24T09-11-00-951Z.json` را در همین پروژه بارگذاری کرد؛ اندازه 5,727,833 بایت، زمان خروجی `2026-12-24T09:11:00.877Z` و SHA-256 برابر `a4a5cc8117556855250b275686859acb48d0d847b3e7ffba8b31d4824f608023`.
+- نسخهٔ نمایشی صفحه 1.3 بوده، اما فیلد schema در JSON برابر `SobhNamaBrowserCollector/1.2` است؛ adapter باید بر اساس ساختار واقعی و version field تصمیم بگیرد، نه عنوان UI.
+- در فایل 8,065 رویداد وجود دارد: 5,970 trade، 1,485 daily_candle، 501 orderbook، 54 candle_1، 52 candle_D و 3 market_stats_all. منابع: Binance 7,184 و Nobitex 881.
+- دفتر سفارش: 501 snapshot از 19 بازار؛ هر 501 مورد از کنترل ساختاری مثبت/مرتب/غیر-crossed عبور کرد. سن آخرین خلاصهٔ دفتر بین 0.718 و 16.876 ثانیه است؛ سه بازار LTCUSDT، NOTUSDT و ZILIRT بیش از 5 ثانیه سن داشتند.
+- معاملات Binance: از 5,699 رکورد، بر اساس `market + payload کامل` تعداد 2,210 payload یکتا و 3,489 تکرار احتمالی وجود دارد. شناسهٔ اصلی معامله در payload نمونه نیست؛ حذف قطعی بر اساس امضای ناقص مجاز نیست.
+- کندل‌های روزانهٔ Binance: BTCUSDT، ETHUSDT و LTCUSDT هرکدام 99 کندل یکتا و پیوسته دارند؛ هر کندل پنج بار تکرار شده و بر اساس `market + openTime` dedup می‌شود. بازده 7/14روزه به‌ترتیب BTC +6.88%/-6.67%، ETH +12.19%/+1.07% و LTC +4.96%/+17.83% است.
+- کندل نوبیتکس در این فایل تاریخچهٔ بلندمدت نیست: 54 رکورد یک‌دقیقه‌ای فقط 45 زمان یکتا و 52 رکورد روزانه فقط 19 زمان یکتا دارند؛ همهٔ برچسب‌های روزانه به `2026-12-23T20:30:00Z` ختم می‌شوند.
+- آخرین آمار 562 بازار دارد، ولی timestamp مستقل منبع ندارد؛ در 19 بازار مشترک با orderbook فقط 8 مورد در هر دو سمت دقیقاً منطبق بودند. stats و orderbook نباید جایگزین هم شوند.
+- دو معاملهٔ Nobitex برای BTCUSDT حجم صفر دارند و در محاسبهٔ حجم/جریان نباید استفاده شوند. دادهٔ طلا/آب‌شده در فایل موجود نیست.
+- قرارداد فنی و شرح کامل نتایج در [BROWSER-DATA-AUDIT-2026-12-24.md](BROWSER-DATA-AUDIT-2026-12-24.md) ثبت شده است. فایل خام JSON به مخزن عمومی افزوده نشد؛ SHA-256 آن برای شناسایی ثبت شده است.
+- **مرحلهٔ تکمیل‌شده:** دریافت مستقیم مرورگر در نمونهٔ کاربر تأیید شد و فایل export ممیزی شد.
+- **هدف بعدی:** ساخت adapter فقط در شاخهٔ آزمایشی برای خواندن قالب event و واردکردن دادهٔ مستقیم در ساختار داخلی موجود صبح‌نما؛ ابتدا dedup امن معاملات، اعتبارسنجی زمان‌ها/کندل‌ها و وضعیت مستقل هر منبع، سپس تطبیق خروجی با جداول. فعلاً امتیازدهی و سیگنال تغییر نکند.
+- **ممنوع:** تغییر `main` یا production Render بدون اجازهٔ صریح؛ ثبت سفارش واقعی. هیچ بک‌تست یا سودآوری هنوز تأیید نشده است.
