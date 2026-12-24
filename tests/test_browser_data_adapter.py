@@ -67,7 +67,7 @@ class BrowserAdapterTests(unittest.TestCase):
         row = next(x for x in out["markets"] if x["id"] == "BTCIRT")
         self.assertAlmostEqual(row["tp"], 100_000_000)
 
-    def test_closed_nobitex_candles_compute_metrics_but_stats_time_still_blocks_screen(self):
+    def test_closed_nobitex_candles_compute_metrics_without_misusing_stats_price_time(self):
         data = self.make_export()
         exported = data["exportedAt"]
         today = datetime.fromtimestamp(exported / 1000, TEHRAN).date()
@@ -88,7 +88,17 @@ class BrowserAdapterTests(unittest.TestCase):
         self.assertEqual(len(row["series"]), 21)
         self.assertGreater(row["week"], 0)
         self.assertGreater(row["ratio"], 1)
-        self.assertTrue(any("زمان منبع آمار" in x for x in row["errors"]))
+        self.assertEqual(row["errors"], [])
+        self.assertFalse(row["statsSourceTimeKnown"])
+        self.assertTrue(any("زمان مستقل منبع ندارد" in x for x in row["warnings"]))
+
+    def test_stale_stats_receive_time_blocks_market_eligibility(self):
+        data = self.make_export()
+        exported = data["exportedAt"]
+        data["events"][0]["receivedAt"] = exported - 300_001
+        out = adapt(data)
+        row = next(x for x in out["markets"] if x["id"] == "BTCIRT")
+        self.assertTrue(any("پاسخ آمار" in x for x in row["errors"]))
 
     def test_unsupported_schema_rejected(self):
         data = self.make_export()
