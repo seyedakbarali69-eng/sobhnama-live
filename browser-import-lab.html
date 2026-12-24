@@ -28,7 +28,7 @@ input[type=file]{max-width:100%;padding:10px;border:1px dashed #9aa8b6;border-ra
   <div class="card"><h2>وضعیت منابع و محدودیت‌ها</h2><div id="limits"></div></div>
   <div class="card"><div class="row"><h2 class="grow">ردیف‌های بازار نوبیتکس</h2><span id="rowCount" class="pill"></span></div><div class="tablewrap"><table><thead><tr><th>نماد</th><th>قیمت انتخاب‌شده</th><th>نوع قیمت</th><th>خرید</th><th>فروش</th><th>اسپرد</th><th>زمان دفتر</th><th>معامله زمان‌دار</th><th>وضعیت</th></tr></thead><tbody id="marketRows"></tbody></table></div><p class="muted small">قیمت آمار بازار در این جدول فقط به‌صورت مقدار کمکی نگه داشته می‌شود و جای قیمت دارای زمان منبع را نمی‌گیرد.</p></div>
   <div class="card"><div class="row"><h2 class="grow">تاریخچهٔ مستقل بایننس Spot</h2><span class="pill">جدا از نوبیتکس</span></div><div class="tablewrap"><table><thead><tr><th>بازار</th><th>آخرین معامله</th><th>زمان معامله</th><th>کندل بسته</th><th>بازده ۷ روز</th><th>بازده ۱۴ روز</th><th>نسبت حجم ۷/۲۰</th><th>آمادگی اجرا</th></tr></thead><tbody id="binanceRows"></tbody></table></div></div>
-  <div class="card"><h2>خروجی آزمایشی</h2><p class="muted">فایل تبدیل‌شده با ساختار نزدیک به مدل دادهٔ داشبورد آمادهٔ ذخیره است. این هنوز اتصال به رابط اصلی یا مجوز صدور سیگنال نیست.</p><div class="row"><button id="download">ذخیرهٔ JSON تبدیل‌شده</button><span id="downloadInfo" class="muted small"></span></div></div>
+  <div class="card"><h2>خروجی آزمایشی</h2><p class="muted">فایل تبدیل‌شده با ساختار نزدیک به مدل دادهٔ داشبورد آمادهٔ ذخیره است. این هنوز اتصال به رابط اصلی یا مجوز صدور سیگنال نیست.</p><div class="row"><button id="download">ذخیرهٔ JSON تبدیل‌شده</button><button id="applyToDashboard" class="secondary hidden" type="button">تأیید و اعمال به داشبورد آزمایشی</button><span id="downloadInfo" class="muted small"></span></div><p id="applyInfo" class="muted small hidden"></p></div>
 </section>
 <footer>حفاظت: ورودی فقط در حافظهٔ همین برگه خوانده می‌شود؛ هیچ درخواست شبکه‌ای یا ثبت سفارش انجام نمی‌شود. بستن برگه، پیش‌نمایش را از حافظه پاک می‌کند.</footer>
 </main>
@@ -63,4 +63,16 @@ function show(out){normalized=out;$('results').classList.remove('hidden');$('mes
 $('file').addEventListener('change',e=>{selectedFile=e.target.files?.[0]||null;$('run').disabled=!selectedFile;$('fileInfo').textContent=selectedFile?`${selectedFile.name} · ${fmt(selectedFile.size)} بایت`:'فایلی انتخاب نشده است.';$('results').classList.add('hidden')});
 $('run').addEventListener('click',async()=>{if(!selectedFile)return;$('run').disabled=true;$('message').className='card status';$('message').textContent='در حال خواندن فایل در همین مرورگر…';$('message').classList.remove('hidden');try{const data=JSON.parse(await selectedFile.text());const out=adapt(data);show(out);$('message').className='card status';$('message').textContent='ساختار فایل معتبر بود؛ پیش‌نمایش آماده است. هنوز چیزی به داشبورد اصلی اعمال نشده است.'}catch(err){$('message').className='card status error';$('message').textContent='فایل پذیرفته نشد: '+err.message}finally{$('run').disabled=false}});
 $('download').addEventListener('click',()=>{if(!normalized)return;const blob=new Blob([JSON.stringify(normalized,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='sobhnama-dashboard-import-preview.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('downloadInfo').textContent='خروجی ساخته شد.'});
+if(window.parent!==window){
+ const applyButton=$('applyToDashboard'),applyInfo=$('applyInfo');
+ applyButton.classList.remove('hidden');applyInfo.classList.remove('hidden');
+ applyButton.addEventListener('click',()=>{
+  if(!normalized)return;
+  const age=Date.now()-normalized.made;
+  if(age< -60000||age>300000){applyButton.disabled=true;applyInfo.textContent='این فایل بیش از ۵ دقیقه قدمت دارد و برای جلوگیری از نمایش قیمت کهنه اعمال نمی‌شود.';return}
+  window.parent.postMessage({type:'SOBHNAMA_BROWSER_IMPORT_APPLY',payload:normalized},window.location.origin);
+  applyInfo.textContent='درخواست اعمال به داشبورد آزمایشی ارسال شد؛ وضعیت را در صفحهٔ اصلی ببین.';
+ });
+}
+
 </script></body></html>
