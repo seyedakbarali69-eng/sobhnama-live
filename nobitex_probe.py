@@ -52,6 +52,9 @@ def inspect_bundle():
             needles = (
                 "function pass", "const pass", "let pass", "var pass",
                 "function listRows", "function showM", "function applyData",
+                "function marketRow", "function sources", "function home",
+                "function go(", "const tabs=", "el('tabs').innerHTML",
+                "function listing(", "function statusLine",
                 "eligible=M.filter", "watch=eligible.filter", "watch.map",
                 "watch.length", "نامزد", "زیرنظر", "شواهد ناکافی"
             )
