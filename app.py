@@ -16476,7 +16476,10 @@ def main():
         print('request', self.command, path, flush=True)
         if path=='/':
             name='SobhNama-Pro-v2.html' if (ROOT/'SobhNama-Pro-v2.html').is_file() else 'SobhNama-011.html'
-            body=(ROOT/name).read_bytes();mime='text/html; charset=utf-8'
+            body=(ROOT/name).read_bytes()
+            # Correct the live market-breadth attribution without changing its calculated counts.
+            body=body.replace("از صفحهٔ اول CoinGecko".encode("utf-8"), "از فهرست CoinPaprika (تغییر ۲۴ساعته از Binance Spot یا CoinPaprika)".encode("utf-8"))
+            mime='text/html; charset=utf-8'
         elif path in ASSETS:
             name=path[1:]
             body=(ROOT/name).read_bytes();mime=ASSETS[path]
@@ -16651,7 +16654,7 @@ URL['tether']=URL['history'].replace('gold_futures','crypto-tether-irr')"""
         html_file.write_text(html_text,encoding="utf-8")
     sw_file = root / "sw.js"
     if sw_file.exists():
-        sw_text=sw_file.read_text(encoding="utf-8").replace("sobhnama-shell-11","sobhnama-shell-12")
+        sw_text=sw_file.read_text(encoding="utf-8").replace("sobhnama-shell-11","sobhnama-shell-13").replace("sobhnama-shell-12","sobhnama-shell-13")
         sw_file.write_text(sw_text,encoding="utf-8")
     os.chdir(root)
     sys.path.insert(0, str(root))
